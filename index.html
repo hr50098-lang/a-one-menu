@@ -222,13 +222,12 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
       <div class="tot"><span>الإجمالي</span><b id="cototal">0 ج.م</b></div>
       <button class="bigbtn" id="send">أكّد الطلب</button>
       <div id="errbox"></div>
-      <div class="note">لو الطلب مش راضي يتبعت، هنقولك ونوريك رقم المطعم تتصل عليه.</div>
     </div>
   </section>
 
   <section class="view" id="done">
     <div class="pagepad" style="padding-top:26px">
-      <div class="okbox"><b id="ordno"></b><span>طلبك وصل للمطعم. هنكلمك على الرقم اللي كتبته لتأكيد الطلب.</span></div>
+      <div class="okbox"><b id="ordno"></b><span>طلبك وصل</span></div>
       <a class="bigbtn" href="#/">منيو تاني</a>
     </div>
   </section>
@@ -421,8 +420,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
 
   function fail(msg) {
     var box = $('errbox');
-    box.innerHTML = '<div class="warnbox">' + msg +
-      '<div style="margin-top:10px"><a class="ghostbtn" href="tel:' + tel(FALLBACK) + '">اتصل بالمطعم</a></div></div>';
+    box.innerHTML = '<div class="warnbox">' + msg + '</div>';
     SENDING = false;
     $('send').disabled = false;
   }
@@ -452,7 +450,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
       items: ls.map(function (l) { return { name: l.name + (l.desc ? ' — ' + l.desc : ''), qty: l.qty, price: l.price }; }),
       total: total()
     };
-    if (!API) { fail('الطلب أونلاين مش متاح دلوقتي — كلّم المطعم على الرقم ده.'); return; }
+    if (!API) { fail('الطلب ما وصلش'); return; }
     fetch(API, { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
       .then(function (r) { return r.json(); })
       .then(function (res) {
@@ -464,7 +462,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
         location.hash = '#/done';
       })
       .catch(function () {
-        fail('مش قادر أبعت الطلب دلوقتي — النت قطع أو السيرفر مش شغال. كلّم المطعم على الرقم ده.');
+        fail('الطلب ما وصلش');
       });
   }
 
