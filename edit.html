@@ -92,7 +92,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   <div class="gate" id="gate" hidden>
     <h2>مفتاح التعديل</h2>
     <p>الصق المفتاح اللي جالك في الرسالة، مرة واحدة بس. هيتحفظ على الموبايل ده ومش هتحتاجه تاني.</p>
-    <input id="keyin" type="password" inputmode="latin" autocomplete="off" placeholder="ghp_...">
+    <input id="keyin" type="password" inputmode="latin" autocomplete="off" placeholder="github_pat_...">
     <div style="margin-top:12px"><button class="btn" id="keysave">حفظ المفتاح</button></div>
     <p class="hint">لو ضاع المفتاح، اطلب واحد جديد.</p>
   </div>
@@ -170,6 +170,8 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
         dirty = false;
         $('gate').hidden = true;
         $('main').hidden = false;
+        var sb = document.querySelector('.savebar');
+        if (sb) sb.style.display = '';
         fillTop();
         renderSections();
         status('');
@@ -187,6 +189,8 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   function showGate(msg) {
     $('main').hidden = true;
     $('gate').hidden = false;
+    var sb = document.querySelector('.savebar');
+    if (sb) sb.style.display = 'none';
     status(msg || '');
   }
 
