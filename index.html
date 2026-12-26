@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>A-ONE</title>
+<link rel="preload" href="fonts/cairo-arabic-700.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+
+@font-face{font-family:'CairoAr';font-weight:400;font-style:normal;font-display:block;src:url(fonts/cairo-arabic-400.woff2) format('woff2');}
+@font-face{font-family:'CairoAr';font-weight:400;font-style:normal;font-display:block;src:url(fonts/cairo-latin-400.woff2) format('woff2');}
+@font-face{font-family:'CairoAr';font-weight:600;font-style:normal;font-display:block;src:url(fonts/cairo-arabic-600.woff2) format('woff2');}
+@font-face{font-family:'CairoAr';font-weight:600;font-style:normal;font-display:block;src:url(fonts/cairo-latin-600.woff2) format('woff2');}
+@font-face{font-family:'CairoAr';font-weight:700;font-style:normal;font-display:block;src:url(fonts/cairo-arabic-700.woff2) format('woff2');}
+@font-face{font-family:'CairoAr';font-weight:700;font-style:normal;font-display:block;src:url(fonts/cairo-latin-700.woff2) format('woff2');}
+@font-face{font-family:'CairoAr';font-weight:900;font-style:normal;font-display:block;src:url(fonts/cairo-arabic-900.woff2) format('woff2');}
+@font-face{font-family:'CairoAr';font-weight:900;font-style:normal;font-display:block;src:url(fonts/cairo-latin-900.woff2) format('woff2');}
+:root{--gold:#C8A24A;--gold-l:#EFD79B;--gold-d:#9A7626;--ink:#F6F1E6;--muted:#A79C88;
+  --line:rgba(200,162,74,.16)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:#000}
+body{font-family:'CairoAr',system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink);
+  -webkit-font-smoothing:antialiased;overflow-x:hidden}
+.wrap{max-width:470px;margin:0 auto;background:#000;min-height:100vh;position:relative;
+  padding-bottom:86px}
+.view{display:none}
+.view.on{display:block}
+/* ---------- home */
+.brand{padding:18px 0 4px;text-align:center;
+  background:radial-gradient(70% 100% at 50% 0%,#171106 0%,#000 72%)}
+.brand img{width:150px;height:auto;display:block;margin:0 auto}
+.hero{position:relative;height:184px;overflow:hidden;background:#000;margin-top:6px}
+.hero img{width:100%;height:100%;object-fit:cover;display:block}
+.hero .fade{position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.15) 40%,rgba(0,0,0,.75) 82%,#000 100%)}
+.hero .cap{position:absolute;left:0;right:0;bottom:12px;text-align:center}
+.hero .cap h1{margin:0;font-size:25px;font-weight:900;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.85)}
+.hero .cap p{margin:5px 0 0;font-size:12px;font-weight:600;color:#E7D9BC;text-shadow:0 1px 10px rgba(0,0,0,.9)}
+.cards{padding:16px 14px 6px;display:flex;flex-direction:column;gap:13px}
+.card{display:block;position:relative;border-radius:20px;overflow:hidden;text-decoration:none;
+  border:1.5px solid rgba(200,162,74,.42);box-shadow:0 10px 26px rgba(0,0,0,.55);
+  background:#0B0A07}
+.card img{width:100%;height:150px;object-fit:cover;display:block;opacity:.92}
+.card .shade{position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(0,0,0,.10) 0%,rgba(0,0,0,.55) 58%,rgba(0,0,0,.92) 100%)}
+.card .row{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;
+  padding:12px 14px}
+.card .row b{flex:1;font-size:17px;font-weight:900;letter-spacing:0;
+  background:linear-gradient(100deg,#EFD79B 0%,#C8A24A 62%,#9A7626 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.card .chev{flex:0 0 auto;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;border:1px solid rgba(200,162,74,.55);color:var(--gold-l);font-size:15px;
+  background:rgba(0,0,0,.35)}
+/* ---------- section page */
+.shead{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;
+  padding:12px 14px;background:rgba(0,0,0,.94);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line)}
+.shead .back{flex:0 0 auto;width:38px;height:38px;display:flex;align-items:center;justify-content:center;
+  text-decoration:none;color:var(--gold-l);font-size:17px;line-height:1;border:1px solid rgba(200,162,74,.40);
+  border-radius:50%;background:linear-gradient(180deg,rgba(200,162,74,.12),rgba(200,162,74,.03))}
+.shead h2{flex:1;margin:0;font-size:16px;font-weight:900;text-align:right;letter-spacing:0;
+  background:linear-gradient(100deg,#EFD79B 0%,#C8A24A 62%,#9A7626 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.shead .pic{flex:0 0 auto;width:40px;height:40px;border-radius:50%;overflow:hidden;
+  border:1.5px solid rgba(200,162,74,.55)}
+.shead .pic img{width:100%;height:100%;object-fit:cover;display:block}
+.sbody{padding:16px 14px 10px}
+.list{background:linear-gradient(180deg,#0C0B08,#080807);border:1px solid var(--line);
+  border-radius:18px;padding:4px 12px}
+.it{display:flex;align-items:center;gap:11px;padding:12px 0;border-top:1px solid rgba(200,162,74,.10)}
+.it:first-child{border-top:none}
+.th{width:58px;height:58px;border-radius:14px;overflow:hidden;flex:0 0 auto;
+  border:1px solid rgba(200,162,74,.30);background:#100E09}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th-empty{border:0;background:transparent}
+.nm{flex:1 1 auto;min-width:0}
+.nm b{display:block;font-size:15.5px;font-weight:900;line-height:1.35;color:#FBF7EC}
+.nm span{display:block;font-size:12px;font-weight:600;line-height:1.4;color:var(--muted);margin-top:2px}
+.pr{flex:0 0 auto;display:flex;align-items:baseline;gap:3px;color:#140D02;font-weight:900;
+  background:linear-gradient(100deg,#B8892F 0%,#EFD79B 46%,#C8A24A 100%);
+  border-radius:999px;padding:6px 11px;box-shadow:0 3px 12px rgba(200,162,74,.22)}
+.pr b{font-size:15px;line-height:1}
+.pr i{font-size:9px;font-weight:800;font-style:normal;opacity:.85}
+/* ---------- persistent bar */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:40;max-width:470px;margin:0 auto;
+  display:flex;align-items:center;gap:10px;padding:10px 12px;
+  background:rgba(6,6,5,.97);backdrop-filter:blur(12px);border-top:1px solid rgba(200,162,74,.28)}
+.bar .call{flex:0 0 auto;text-decoration:none;color:#140D02;font-weight:900;font-size:14.5px;
+  background:linear-gradient(100deg,#B8892F 0%,#EFD79B 44%,#C8A24A 100%);
+  border-radius:12px;padding:11px 14px;box-shadow:0 8px 20px rgba(200,162,74,.24);
+  display:flex;align-items:center;gap:6px}
+.bar .addr{flex:1;font-size:11px;font-weight:600;line-height:1.45;color:#B7AC96;text-align:right}
+.num{unicode-bidi:isolate;direction:ltr}
+
+/* ---- editable additions ---- */
+.card.noimg{background:linear-gradient(140deg,#1a1408 0%,#0B0A07 70%)}
+.card.noimg img{display:none}
+.it .th-empty{display:none}
+.it .nm .empty{color:#6c6355}
+.bar .info{flex:1;display:flex;flex-direction:column;gap:2px;text-align:right;min-width:0}
+.bar .addr{font-size:11px;font-weight:600;line-height:1.45;color:#B7AC96}
+.bar .hours{font-size:11px;font-weight:700;line-height:1.4;color:var(--gold-l)}
+.bar .hours:empty{display:none}
+.empty-note{padding:18px 6px;text-align:center;color:var(--muted);font-size:13px;font-weight:600}
+.loadfail{padding:60px 20px;text-align:center;color:var(--muted);font-size:14px;line-height:1.9}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="view on" id="home">
+    <header class="brand">
+      <picture>
+        <source type="image/webp" srcset="photos/logo.webp">
+        <img id="logo" alt="A-ONE" src="photos/logo.png">
+      </picture>
+    </header>
+    <div class="hero">
+      <img id="hero" src="photos/hero.jpg" alt="">
+      <div class="fade"></div>
+      <div class="cap"><h1 id="tag"></h1><p id="sub"></p></div>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="view" id="sec">
+    <div class="shead">
+      <a class="back" id="backbtn" href="#/" aria-label="رجوع"><span>&#8594;</span></a>
+      <h2 id="stitle"></h2>
+      <span class="pic" id="spic"><img alt="" src=""></span>
+    </div>
+    <div class="sbody"><div class="list" id="items"></div></div>
+  </section>
+
+  <div id="fail" class="loadfail" style="display:none">مش قادر أحمّل المنيو. جرّب تحدّث الصفحة.</div>
+</div>
+
+<nav class="bar">
+  <a class="call" id="call" href="#">اتصل <span class="num" dir="ltr" id="cnum"></span></a>
+  <span class="info"><span class="addr" id="addr"></span><span class="hours" id="hours"></span></span>
+</nav>
+
+<script>
+(function () {
+  var D = null;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function tel(p) {
+    var d = String(p || '').replace(/[^0-9+]/g, '');
+    if (d.indexOf('+') !== 0) d = d.indexOf('00') === 0 ? '+' + d.slice(2) : '+20' + d.replace(/^0/, '');
+    return d;
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+    });
+  }
+
+  function render() {
+    if (!D) return;
+    document.title = (D.name || 'A-ONE') + (D.tag ? ' — ' + D.tag : '');
+    if (D.logo) { $('logo').src = D.logo; }
+    $('tag').textContent = D.tag || '';
+    $('sub').textContent = D.sub || '';
+    if (D.hero) { $('hero').src = D.hero; } else { $('hero').parentNode.style.display = 'none'; }
+    $('cnum').textContent = D.phone || '';
+    $('call').href = 'tel:' + tel(D.phone);
+    $('addr').textContent = D.address || '';
+    $('hours').textContent = D.hours || '';
+
+    var cards = $('cards');
+    cards.innerHTML = '';
+    (D.sections || []).forEach(function (s) {
+      var a = document.createElement('a');
+      a.className = 'card' + (s.photo ? '' : ' noimg');
+      a.href = '#/s/' + encodeURIComponent(s.id);
+      a.innerHTML = (s.photo ? '<img src="' + esc(s.photo) + '" alt="">' : '') +
+        '<div class="shade"></div>' +
+        '<div class="row"><b>' + esc(s.title) + '</b><span class="chev">&#8249;</span></div>';
+      cards.appendChild(a);
+    });
+  }
+
+  function showSection(id) {
+    var s = null;
+    (D.sections || []).forEach(function (x) { if (x.id === id) s = x; });
+    if (!s) { location.hash = '#/'; return; }
+    $('stitle').textContent = s.title;
+    var pic = $('spic');
+    if (s.photo) { pic.style.display = ''; pic.querySelector('img').src = s.photo; }
+    else { pic.style.display = 'none'; }
+    var box = $('items');
+    box.innerHTML = '';
+    if (!s.items || !s.items.length) {
+      box.innerHTML = '<div class="empty-note">لا توجد أصناف في هذا القسم</div>';
+    }
+    (s.items || []).forEach(function (it) {
+      var art = document.createElement('article');
+      art.className = 'it';
+      var th = it.photo ? '<div class="th"><img src="' + esc(it.photo) + '" alt=""></div>' : '<div class="th th-empty"></div>';
+      var nm = '<div class="nm"><b>' + esc(it.name) + '</b>' + (it.desc ? '<span>' + esc(it.desc) + '</span>' : '') + '</div>';
+      var pr = '<div class="pr"><b>' + esc(it.price) + '</b><i>ج.م</i></div>';
+      art.innerHTML = th + nm + pr;
+      box.appendChild(art);
+    });
+    $('home').classList.remove('on');
+    $('sec').classList.add('on');
+    window.scrollTo(0, 0);
+  }
+
+  function showHome() {
+    $('sec').classList.remove('on');
+    $('home').classList.add('on');
+    window.scrollTo(0, 0);
+  }
+
+  function route() {
+    if (!D) return;
+    var h = decodeURIComponent((location.hash || '').replace(/^#\/?/, ''));
+    if (h.indexOf('s/') === 0) { showSection(h.slice(2)); } else { showHome(); }
+  }
+
+  // Keep a section-home entry underneath any section, so phone back always
+  // returns to the sections and never closes the menu.
+  function normalizeHistory() {
+    var h = decodeURIComponent((location.hash || '').replace(/^#\/?/, ''));
+    if (h.indexOf('s/') === 0) {
+      var id = h.slice(2);
+      history.replaceState({ v: 'home' }, '', '#/');
+      history.pushState({ v: 'sec', id: id }, '', '#/s/' + encodeURIComponent(id));
+    } else {
+      history.replaceState({ v: 'home' }, '', '#/');
+    }
+  }
+
+  window.addEventListener('hashchange', route);
+
+  fetch('menu.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) {
+      D = d; render(); normalizeHistory(); route();
+      var b = $('backbtn');
+      if (b) b.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (history.length > 1) history.back(); else location.hash = '#/';
+      });
+    })
+    .catch(function (e) { $('fail').style.display = 'block'; });
+})();
+</script>
+</body>
+</html>
