@@ -7,7 +7,6 @@
  "address": "شارع 30 مارس، بجوار المحكمة، نجع حمادي، قنا",
  "hours": "",
  "orderPhone": "01552942000",
- "alertEmail": "hr50098@gmail.com",
  "receiptHeader": "",
  "logo": "photos/logo.webp",
  "hero": "photos/hero.jpg",
@@ -111,6 +110,5 @@
     }
    ]
   }
- ],
- "orderPhone": "01552942000"
+ ]
 }

@@ -217,7 +217,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
       <div class="tot"><span>الإجمالي</span><b id="cototal">0 ج.م</b></div>
       <button class="bigbtn" id="send">أكّد الطلب</button>
       <div id="errbox"></div>
-      <div class="note">لو النت قطع، هنبعتلك الطلب على واتساب بدل ما يضيع.</div>
+      <div class="note">لو الطلب مش راضي يتبعت، هنقولك ونوريك رقم المطعم تتصل عليه.</div>
     </div>
   </section>
 
@@ -415,9 +415,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
   function fail(msg) {
     var box = $('errbox');
     box.innerHTML = '<div class="warnbox">' + msg +
-      '<div style="margin-top:10px"><a class="ghostbtn" href="https://wa.me/' + wa(FALLBACK) +
-      '?text=' + encodeURIComponent(orderText()) + '" target="_blank" rel="noopener">ابعت الطلب على واتساب</a></div>' +
-      '<div style="margin-top:8px"><a class="ghostbtn" href="tel:' + tel(FALLBACK) + '">اتصل بالمطعم</a></div></div>';
+      '<div style="margin-top:10px"><a class="ghostbtn" href="tel:' + tel(FALLBACK) + '">اتصل بالمطعم</a></div></div>';
     SENDING = false;
     $('send').disabled = false;
   }
@@ -443,7 +441,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
       items: ls.map(function (l) { return { name: l.name + (l.desc ? ' — ' + l.desc : ''), qty: l.qty, price: l.price }; }),
       total: total()
     };
-    if (!API) { fail('الطلب أونلاين مش متاح دلوقتي.'); return; }
+    if (!API) { fail('الطلب أونلاين مش متاح دلوقتي — كلّم المطعم على الرقم ده.'); return; }
     fetch(API, { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
       .then(function (r) { return r.json(); })
       .then(function (res) {
@@ -455,7 +453,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
         location.hash = '#/done';
       })
       .catch(function () {
-        fail('مش قادر أبعت الطلب دلوقتي — النت قطع أو السيرفر مش شغال.');
+        fail('مش قادر أبعت الطلب دلوقتي — النت قطع أو السيرفر مش شغال. كلّم المطعم على الرقم ده.');
       });
   }
 
