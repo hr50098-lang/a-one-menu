@@ -175,7 +175,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); };
   var KEY = '', ORDERS = [], FILTER = 'all', PRINTING = null, TIMER = null, RING = null;
-  var MENU = null, SEEN = {}, SOUND = true;
+  var MENU = null, SEEN = {}, SOUND = true, OPEN_AT = Date.now();
 
   try { SEEN = JSON.parse(localStorage.getItem(LS_SEEN) || '{}') || {}; } catch (e) { SEEN = {}; }
   try { SOUND = localStorage.getItem(LS_SOUND) !== '0'; } catch (e) {}
@@ -348,13 +348,23 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (!MENU) fetch('menu.json').then(function (r) { return r.json(); }).then(function (m) { MENU = m; }).catch(function () {});
     startPolling();
   }
+  function baseline(list) {
+    // orders that existed before the page opened never ring; ones that landed
+    // while the first list was loading do ring (unless the clock looks wrong)
+    var later = list.filter(function (o) { return o.ts && o.ts > OPEN_AT + 3000 && !SEEN[o.id]; });
+    if (later.length > 3) later = [];             // clock skew guard
+    list.forEach(function (o) { if (later.indexOf(o) < 0) SEEN[o.id] = 1; });
+    try { localStorage.setItem(LS_SEEN, JSON.stringify(SEEN)); } catch (e) {}
+    return later.length;
+  }
   function enter(k) {
     KEY = k;
     loadOrders().then(function (list) {
       localStorage.setItem(LS_KEY, k);
-      list.forEach(function (o) { SEEN[o.id] = 1; });   // first load: nothing rings
-      try { localStorage.setItem(LS_SEEN, JSON.stringify(SEEN)); } catch (e) {}
+      var fresh = baseline(list);
       ORDERS = list; render(); showApp();
+      if (fresh) { $('bantxt').textContent = fresh === 1 ? 'طلب جديد وصل' : (fresh + ' طلبات جديدة وصلت');
+        $('banner').classList.add('on'); startRing(); }
     }).catch(function () { showGate('المفتاح مش صح، أو النت قطع.'); });
   }
 
@@ -414,9 +424,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   /* ---------- boot ---------- */
   try { KEY = localStorage.getItem(LS_KEY) || ''; } catch (e) {}
   if (KEY) { loadOrders().then(function (list) {
-      list.forEach(function (o) { SEEN[o.id] = 1; });
-      try { localStorage.setItem(LS_SEEN, JSON.stringify(SEEN)); } catch (e) {}
+      var fresh = baseline(list);
       ORDERS = list; render(); showApp();
+      if (fresh) { $('bantxt').textContent = fresh === 1 ? 'طلب جديد وصل' : (fresh + ' طلبات جديدة وصلت');
+        $('banner').classList.add('on'); startRing(); }
     }).catch(function (e) {
       if (e && e.message === 'auth') { localStorage.removeItem(LS_KEY); showGate('المفتاح اتغير. اكتبه تاني.'); }
       else { showApp(); }   // network hiccup: keep going, polling retries
