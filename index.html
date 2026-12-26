@@ -202,11 +202,16 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
     </div>
     <div class="pagepad">
       <div class="seg" id="modeseg">
-        <button data-mode="dine" class="on">أكل جوا</button>
+        <button data-mode="dine" class="on">صالة</button>
+        <button data-mode="pickup">استلام</button>
         <button data-mode="delivery">دليفري</button>
       </div>
       <div id="dinebox">
         <div class="fld"><label>رقم الترابيزة</label><input id="table" inputmode="numeric" placeholder="مثال: 5"></div>
+      </div>
+      <div id="pickbox" style="display:none">
+        <div class="fld"><label>الاسم</label><input id="pname" placeholder="اسمك"></div>
+        <div class="fld"><label>الموبايل</label><input id="pphone" inputmode="tel" placeholder="01xxxxxxxxx"></div>
       </div>
       <div id="delbox" style="display:none">
         <div class="fld"><label>الاسم</label><input id="cname" placeholder="اسمك"></div>
@@ -243,7 +248,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
 <script>
 (function () {
   var D = null, CART = {}, MODE = 'dine', SENDING = false;
-  var API = '';                       // Apps Script web app URL, filled when deployed
+  var API = 'https://script.google.com/macros/s/AKfycbyVIhtsDYuptTfOIj_dtPrvcuPEBQ1ysSIRjxAyZOjZKD3frhcUe1PT7vb8LRHdrfkA/exec';
   var FALLBACK = '01023030305';       // replaced by D.orderPhone at load
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -387,6 +392,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
       b.classList.toggle('on', b.dataset.mode === MODE);
     });
     $('dinebox').style.display = MODE === 'dine' ? '' : 'none';
+    $('pickbox').style.display = MODE === 'pickup' ? '' : 'none';
     $('delbox').style.display = MODE === 'delivery' ? '' : 'none';
     $('cototal').textContent = money(total()) + ' ج.م';
   }
@@ -406,7 +412,8 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
     t.push('طلب من A-ONE');
     ls.forEach(function (l) { t.push(l.qty + '× ' + l.name + (l.desc ? ' (' + l.desc + ')' : '') + ' = ' + (l.qty * l.price) + ' ج.م'); });
     t.push('الإجمالي: ' + total() + ' ج.م');
-    if (MODE === 'dine') t.push('أكل جوا — ترابيزة ' + ($('table').value || '؟'));
+    if (MODE === 'dine') t.push('صالة — ترابيزة ' + ($('table').value || '؟'));
+    else if (MODE === 'pickup') t.push('استلام — ' + ($('pname').value || '') + ' / ' + ($('pphone').value || ''));
     else t.push('دليفري — ' + ($('cname').value || '') + ' / ' + ($('cphone').value || '') + ' / ' + ($('caddr').value || ''));
     var n = $('cnote').value; if (n) t.push('ملاحظات: ' + n);
     return t.join('\n');
@@ -425,6 +432,10 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
     var ls = lines();
     if (!ls.length) { location.hash = '#/'; return; }
     if (MODE === 'dine' && !$('table').value.trim()) { fail('اكتب رقم الترابيزة.'); return; }
+    if (MODE === 'pickup') {
+      if (!$('pname').value.trim()) { fail('اكتب اسمك.'); return; }
+      if (!/^0?1[0-9]{8,9}$/.test($('pphone').value.replace(/\s/g, ''))) { fail('اكتب رقم موبايل صحيح.'); return; }
+    }
     if (MODE === 'delivery') {
       if (!$('cname').value.trim()) { fail('اكتب اسمك.'); return; }
       if (!/^0?1[0-9]{8,9}$/.test($('cphone').value.replace(/\s/g, ''))) { fail('اكتب رقم موبايل صحيح.'); return; }
@@ -434,8 +445,8 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
     var payload = {
       mode: MODE,
       table: MODE === 'dine' ? $('table').value.trim() : '',
-      name: MODE === 'delivery' ? $('cname').value.trim() : '',
-      phone: MODE === 'delivery' ? $('cphone').value.trim() : '',
+      name: MODE === 'delivery' ? $('cname').value.trim() : (MODE === 'pickup' ? $('pname').value.trim() : ''),
+      phone: MODE === 'delivery' ? $('cphone').value.trim() : (MODE === 'pickup' ? $('pphone').value.trim() : ''),
       address: MODE === 'delivery' ? $('caddr').value.trim() : '',
       note: $('cnote').value.trim(),
       items: ls.map(function (l) { return { name: l.name + (l.desc ? ' — ' + l.desc : ''), qty: l.qty, price: l.price }; }),
