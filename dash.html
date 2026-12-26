@@ -203,7 +203,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   }
   function startRing() {
     if (!SOUND) return;
-    stopRing();
+    if (RING) { clearInterval(RING); RING = null; }
     ding();
     RING = setInterval(ding, 3000);
     document.body.classList.add('flash');
