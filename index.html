@@ -300,10 +300,9 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
   function renderCartBar() {
     var bar = $('cartbar'), n = count();
     var onList = $('home').classList.contains('on') || $('sec').classList.contains('on');
-    if (!n || !onList) { bar.style.display = 'none'; return; }
-    bar.style.display = '';
     $('cn').textContent = n;
     $('ct').textContent = money(total());
+    bar.style.display = (!n || !onList) ? 'none' : '';
   }
 
   function ctlHtml(key) {
