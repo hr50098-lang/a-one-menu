@@ -109,11 +109,11 @@ body{font-family:'CairoAr',system-ui,-apple-system,'Segoe UI',sans-serif;color:v
 
 /* ---------- cart ---------- */
 .it .ctl{flex:0 0 auto;display:flex;align-items:center;gap:0}
-.it .add{width:34px;height:34px;border-radius:11px;border:1px solid rgba(200,162,74,.45);
+.it .add{-webkit-appearance:none;appearance:none;width:34px;height:34px;border-radius:11px;border:1px solid rgba(200,162,74,.45);
   color:var(--gold-l);font-size:19px;font-weight:900;line-height:1;display:flex;align-items:center;
   justify-content:center;background:rgba(200,162,74,.09)}
 .it .step{display:flex;align-items:center;gap:0;border:1px solid rgba(200,162,74,.45);border-radius:11px;overflow:hidden}
-.it .step button{width:30px;height:32px;color:var(--gold-l);font-size:17px;font-weight:900;
+.it .step button{-webkit-appearance:none;appearance:none;border:0;background-color:rgba(200,162,74,.10);width:30px;height:32px;color:var(--gold-l);font-size:17px;font-weight:900;
   display:flex;align-items:center;justify-content:center;background:rgba(200,162,74,.09)}
 .it .step b{min-width:26px;text-align:center;font-size:14px;font-weight:900;color:#FBF7EC}
 .cartbar{position:fixed;left:0;right:0;bottom:70px;z-index:39;max-width:470px;margin:0 auto;padding:0 12px 6px}
@@ -295,7 +295,8 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
 
   function renderCartBar() {
     var bar = $('cartbar'), n = count();
-    if (!n) { bar.style.display = 'none'; return; }
+    var onList = $('home').classList.contains('on') || $('sec').classList.contains('on');
+    if (!n || !onList) { bar.style.display = 'none'; return; }
     bar.style.display = '';
     $('cn').textContent = n;
     $('ct').textContent = money(total());
