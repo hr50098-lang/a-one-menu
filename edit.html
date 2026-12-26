@@ -78,6 +78,46 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 .savebar .st{flex:1;font-size:11.5px;font-weight:700;line-height:1.5;color:var(--muted);text-align:right}
 .savebar .st.ok{color:#8FE0A0}
 .savebar .st.err{color:#F0A0A0}
+
+/* ---------- A5 PDF export ---------- */
+#sheet{display:none}
+@media print{
+  @page{size:148mm 210mm;margin:0}
+  body{background:#fff}
+  body>*{display:none !important}
+  #sheet{display:block !important;position:static}
+  #sheet .pg{width:148mm;height:210mm;background:#000;color:#F6F1E6;padding:7mm 9mm 6mm;
+    display:flex;flex-direction:column;overflow:hidden;page-break-after:always;box-sizing:border-box}
+  #sheet .pg:last-child{page-break-after:auto}
+  #sheet .top{text-align:center;padding-bottom:2.5mm}
+  #sheet .top img{width:33mm;height:auto;display:block;margin:0 auto}
+  #sheet .tag{margin-top:2mm;font-size:11pt;font-weight:900;color:#EFD79B}
+  #sheet .sub{margin-top:1mm;font-size:7pt;font-weight:700;color:#A79C88}
+  #sheet .rule{height:1px;background:linear-gradient(90deg,transparent,#C8A24A,transparent);margin:2mm 0 2.6mm}
+  #sheet .secs{flex:1;display:flex;flex-direction:column;gap:2.4mm}
+  #sheet section h2{font-size:8.6pt;font-weight:900;color:#140D02;background:linear-gradient(100deg,#B8892F,#EFD79B 46%,#C8A24A);
+    border-radius:5px;padding:1.1mm 3mm;margin-bottom:1.1mm}
+  #sheet .list{padding:0 1mm}
+  #sheet .it{display:flex;align-items:baseline;gap:1.5mm;padding:.85mm 0;border-bottom:.3pt dotted rgba(200,162,74,.30)}
+  #sheet .it:last-child{border-bottom:0}
+  #sheet .nm{font-size:8.2pt;font-weight:900;color:#FBF7EC}
+  #sheet .nm em{font-style:normal;font-weight:700;color:#A79C88;font-size:7.2pt}
+  #sheet .dots{flex:1}
+  #sheet .pr{font-size:8.6pt;font-weight:900;color:#EFD79B;white-space:nowrap}
+  #sheet .pr i{font-style:normal;font-size:5.6pt;font-weight:700;color:#C8A24A;margin-right:.6mm}
+  #sheet .foot{margin-top:2mm;border-top:1px solid rgba(200,162,74,.22);padding-top:2mm;
+    display:flex;align-items:center;justify-content:space-between;gap:3mm}
+  #sheet .foot .ph{font-size:9pt;font-weight:900;color:#EFD79B}
+  #sheet .foot .ad{font-size:6.6pt;font-weight:700;color:#B7AC96;text-align:left;line-height:1.5}
+  #sheet .num{unicode-bidi:isolate;direction:ltr}
+  #sheet .back{align-items:center;justify-content:center;text-align:center;gap:0}
+  #sheet .back .qr{width:62mm;height:62mm;background:#fff;border-radius:4mm;padding:3mm;margin:6mm auto 5mm}
+  #sheet .back .qr img{width:100%;height:100%;display:block}
+  #sheet .back h3{font-size:12pt;font-weight:900;color:#EFD79B;margin-bottom:1.5mm}
+  #sheet .back .big{font-size:15pt;font-weight:900;color:#F6F1E6;margin:6mm 0 2mm}
+  #sheet .back .addr2{font-size:8.4pt;font-weight:700;color:#D9CDB4;line-height:1.7;max-width:110mm}
+  #sheet .back .hrs{margin-top:3mm;font-size:8pt;font-weight:800;color:#EFD79B}
+}
 </style>
 </head>
 <body>
@@ -120,11 +160,13 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   </main>
 
   <div class="savebar">
+    <button class="btn" id="pdfbtn" style="background:none;border:1px solid rgba(200,162,74,.5);color:#EFD79B">تصدير PDF</button>
     <button class="btn" id="save">حفظ ونشر</button>
     <span class="st" id="status"></span>
   </div>
 </div>
 
+<script src="qr.js"></script>
 <script>
 (function () {
   var OWNER = 'hr50098-lang', REPO = 'a-one-menu', BRANCH = 'main';
@@ -398,6 +440,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
     if (last) { last.classList.add('open'); last.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   };
   $('save').onclick = save;
+  $('pdfbtn').onclick = exportPdf;
 
   function closeOpen() {
     var o = document.querySelector('.seccard.open');
@@ -430,6 +473,65 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
   if (!KEY) { showGate(''); } else { load(); }
+  /* ---------- A5 PDF export ---------- */
+  var QR_URL = 'https://is.gd/u4biFF';
+
+  function qrImg_() {
+    try {
+      var q = qrcode(0, 'M');
+      q.addData(QR_URL);
+      q.make();
+      return q.createDataURL(8, 4);
+    } catch (e) {
+      return 'photos/qr.png';
+    }
+  }
+
+  function esc_(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+    });
+  }
+
+  function buildSheet() {
+    var qr = qrImg_();
+    var phone = String(D.phone || '').replace(/\s/g, '');
+    var items = '';
+    (D.sections || []).forEach(function (sec) {
+      var rows = (sec.items || []).map(function (it) {
+        return '<div class="it"><span class="nm">' + esc_(it.name || '') +
+          (it.desc ? ' <em>' + esc_(it.desc) + '</em>' : '') +
+          '</span><span class="dots"></span><span class="pr">' + esc_(it.price || '') + '<i>ج.م</i></span></div>';
+      }).join('');
+      items += '<section><h2>' + esc_(sec.title || '') + '</h2><div class="list">' + rows + '</div></section>';
+    });
+    var front = '<div class="pg"><div class="top"><img src="' + esc_(D.logo || 'photos/logo.png') + '" alt="">' +
+      '<div class="tag">' + esc_(D.tag || '') + '</div><div class="sub">' + esc_(D.sub || '') + '</div></div>' +
+      '<div class="rule"></div><div class="secs">' + items + '</div>' +
+      '<div class="foot"><div class="ph">اتصل <span class="num" dir="ltr">' + esc_(phone) + '</span></div>' +
+      '<div class="ad">' + esc_(D.address || '') + '</div></div></div>';
+    var back = '<div class="pg back"><div class="top"><img src="' + esc_(D.logo || 'photos/logo.png') + '" style="width:30mm" alt=""></div>' +
+      '<div class="qr"><img src="' + qr + '" alt=""></div>' +
+      '<h3>امسح الكود تشوف المنيو على موبايلك</h3>' +
+      '<div class="big"><span class="num" dir="ltr">' + esc_(phone) + '</span></div>' +
+      '<div class="addr2">' + esc_(D.address || '') + '</div>' +
+      '<div class="hrs">' + esc_(D.hours || '') + '</div></div>';
+    return front + back;
+  }
+
+  function exportPdf() {
+    if (!D) return;
+    var box = $('sheet');
+    if (!box) { box = document.createElement('div'); box.id = 'sheet'; document.body.appendChild(box); }
+    box.innerHTML = buildSheet();
+    var old = document.title;
+    document.title = (String(D.name || 'A-ONE').replace(/[^\w\u0600-\u06FF-]+/g, '-')) + '-menu';
+    var done = function () { document.title = old; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(function () { window.print(); }, 120);
+  }
+
+
 })();
 </script>
 </body>
