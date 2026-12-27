@@ -1,0 +1,1321 @@
+/** A-ONE orders: public order intake + dashboard API. */
+var DASH_KEY = 'bLzMPakuWOEwiW0pdJLEJGuBUhK6';
+var SHEET_NAME = 'A-ONE Orders';
+
+function ss_() {
+  var p = PropertiesService.getScriptProperties();
+  var id = p.getProperty('SHEET_ID');
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) {} }
+  var ss = SpreadsheetApp.create(SHEET_NAME);
+  var sh = ss.getSheets()[0];
+  sh.setName('orders');
+  sh.appendRow(['time','id','type','table','name','phone','address','items','total','note','status','deleted','cancelledAt','cashier','place','fee','refunds']);
+  sh.setFrozenRows(1);
+  p.setProperty('SHEET_ID', ss.getId());
+  return ss;
+}
+
+function sh_() { return ss_().getSheetByName('orders'); }
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (p.dl) {
+    if (!checkToken_(p.dl)) return HtmlService.createHtmlOutput(expiredPage_());
+    return HtmlService.createHtmlOutput(dlPage_());
+  }
+  if (p.action === 'list') {
+    if (p.key !== DASH_KEY) return json_({ ok: false, error: 'auth' });
+    return json_({ ok: true, orders: list_() });
+  }
+  return json_({ ok: true, service: 'aone-orders' });
+}
+
+function doPost(e) {
+  try {
+    var d = JSON.parse(e.postData.contents);
+    var a = d.action || 'order';
+    if (a === 'putblob') return json_(putblob_(d));
+    if (a === 'getblob') return json_(getblob_(d));
+    if (a === 'setprop') return json_(setprop_(d));
+    if (a === 'ghput') return json_(ghput_(d));
+    try { if (AUDIT_ACTIONS[a]) { var aw = requireAdmin_(d); if (aw) audit_(aw, a, d); } } catch (e0) {}
+    if (a === 'order') return json_(addOrder_(d));
+    if (a === 'shopstate') return json_(shopStateOut_());
+    if (a === 'menuset') return json_(menuset_(d));
+    if (a === 'menutest') return json_(menutest_(d));
+    if (a === 'auditlist') return json_(auditList_(d));
+    if (a === 'setpw') return json_(setPw_(d));
+    if (a === 'login') return json_(login_(d));
+    if (a === 'logout') return json_(logout_(d));
+    if (a === 'whoami') return json_({ ok: true, who: who_(d.token) });
+    if (a === 'names') {
+      if (!requireAdmin_(d)) return json_({ ok: false, error: 'auth' });
+      var vv = users_().getDataRange().getValues(), outn = [];
+      for (var i2 = 1; i2 < vv.length; i2++) {
+        if (String(vv[i2][5]) === 'x') continue;
+        if (String(vv[i2][2]) !== 'cashier') continue;
+        outn.push({ user: vv[i2][0], name: vv[i2][1] });
+      }
+      return json_({ ok: true, cashiers: outn });
+    }
+    // token-based actions (accounts, shifts, treasuries) do not need the dashboard key
+    if (a === 'users') return json_(listUsers_(d));
+    if (a === 'tlist') return json_(tlist_(d));
+    if (a === 'tadd') return json_(tadd_(d));
+    if (a === 'tedit') return json_(tedit_(d));
+    if (a === 'tdel') return json_(tdel_(d));
+    if (a === 'mypw') return json_(mypw_(d));
+    if (a === 'usersave') return json_(saveUser_(d));
+    if (a === 'shift') return json_(shiftInfo_(d));
+    if (a === 'shiftstart') return json_(startShift_(d));
+    if (a === 'shiftclose') return json_(closeShift_(d));
+    if (a === 'closes') return json_(closesList_(d));
+    if (a === 'closeorders') return json_(closeOrders_(d));
+    if (a === 'cdel') return json_(cdel_(d));
+    if (a === 'refund') return json_(refund_(d));
+    if (a === 'backup') return json_(backupNow_(d));
+    if (a === 'backuplist') return json_(backupList_(d));
+    if (a === 'backupcheck') return json_(backupCheck_(d));
+    if (a === 'mkt') return json_(makeTrigger_(d));
+    if (a === 'wipe') return json_(wipe_(d));
+    if (a === 'approve') return json_(approveClose_(d));
+    if (a === 'treasury') return json_(treasury_(d));
+    if (a === 'places') return json_({ ok: true, places: placesList_() });
+    if (a === 'padd') return json_(padd_(d));
+    if (a === 'pedit') return json_(pedit_(d));
+    if (a === 'pdel') return json_(pdel_(d));
+    if (a === 'shopset') return json_(shopSet_(d));
+    if (a === 'mycash') return json_(cashierTreasury_(d));
+    if (a === 'transfer') return json_(transfer_(d));
+    if (a === 'voucher') return json_(voucher_(d));
+    if (a === 'reverse') return json_(reverse_(d));
+    if (a === 'stats') return json_(stats_(d));
+    if (!(d.key === DASH_KEY || who_(d.token))) return json_({ ok: false, error: 'auth' });
+    if (a === 'list') return json_({ ok: true, orders: scopedList_(d) });
+    if (a === 'status') return json_(setStatus_(d));
+    if (a === 'delete') {
+      var wd = who_(d.token);
+      if (wd && wd.role !== 'admin') return json_({ ok: false, error: 'admin' });
+      return json_(del_(d));
+    }
+    if (a === 'putapk') return json_(putApk_(d));
+    if (a === 'initpw') return json_(initPw_(d));
+    if (a === 'dbg') {
+      var sh = sh_(); var v = sh.getDataRange().getValues();
+      return json_({ ok: true, rows: v.slice(-4).map(function (r, i) { return { r: v.length - 4 + i + 1, t: String(r[0]), tt: (r[0] instanceof Date), id: r[1], status: r[10], del: r[11] }; }) });
+    }
+    if (a === 'mktoken') return json_(mkToken_(d));
+    if (a === 'reset') {
+      if (!requireAdmin_(d)) return json_({ ok: false, error: 'auth' });
+      ['users','closes','treasuries','movements'].forEach(function (nm) {
+        var sh = ss_().getSheetByName(nm);
+        if (sh && sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
+      });
+      return json_({ ok: true });
+    }
+    return json_({ ok: false, error: 'unknown' });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  }
+}
+
+function itemsText_(items) {
+  return (items || []).map(function (i) { return i.qty + '× ' + i.name + ' = ' + (i.qty * i.price); }).join(' | ');
+}
+
+function menuPrices_() {
+  var p0 = PropertiesService.getScriptProperties();
+  var stored = p0.getProperty('MENU_PRICES');
+  if (stored) { try { return JSON.parse(stored); } catch (e) {} }
+  var cache = CacheService.getScriptCache();
+  try { var c = cache.get('menu_prices'); if (c) return JSON.parse(c); } catch (e) {}
+  try {
+    var r = UrlFetchApp.fetch('https://hr50098-lang.github.io/a-one-menu/menu.json?t=' + Math.floor(Date.now() / 600000), { muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) return null;
+    var m = JSON.parse(r.getContentText());
+    var map = {};
+    (m.sections || []).forEach(function (s) {
+      (s.items || []).forEach(function (it) {
+        var full = String(it.name || '') + (it.desc ? ' — ' + it.desc : '');
+        map[full] = Number(it.price) || 0;
+      });
+    });
+    try { cache.put('menu_prices', JSON.stringify(map), 600); } catch (e) {}
+    return map;
+  } catch (e) { return null; }
+}
+function menutest_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var out = {};
+  try {
+    var r = UrlFetchApp.fetch('https://hr50098-lang.github.io/a-one-menu/menu.json', { muteHttpExceptions: true });
+    out.code = r.getResponseCode();
+    out.len = (r.getContentText() || '').length;
+  } catch (e) { out.err = String(e && e.message || e); }
+  return out;
+}
+function menuset_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var map = null;
+  if (d.menu && d.menu.sections) {
+    map = {};
+    (d.menu.sections || []).forEach(function (s) {
+      (s.items || []).forEach(function (it) {
+        var full = String(it.name || '') + (it.desc ? ' — ' + it.desc : '');
+        map[full] = Number(it.price) || 0;
+      });
+    });
+  } else if (d.prices && typeof d.prices === 'object') {
+    map = d.prices;
+  }
+  if (!map) return { ok: false, error: 'menu' };
+  var n = Object.keys(map).length;
+  if (!n) return { ok: false, error: 'empty' };
+  PropertiesService.getScriptProperties().setProperty('MENU_PRICES', JSON.stringify(map));
+  try { CacheService.getScriptCache().remove('menu_prices'); } catch (e) {}
+  return { ok: true, items: n };
+}
+function priceItems_(items) {
+  var prices = menuPrices_();
+  if (!prices) return { ok: false, error: 'menu' };
+  var out = [], sum = 0, bad = [];
+  (items || []).forEach(function (i) {
+    var nm = String(i.name || '');
+    var q = Math.floor(Number(i.qty) || 0);
+    if (q <= 0) return;
+    if (!(nm in prices)) { bad.push(nm); return; }
+    out.push({ name: nm, qty: q, price: prices[nm] });
+    sum += q * prices[nm];
+  });
+  if (bad.length) return { ok: false, error: 'item', items: bad };
+  if (!out.length) return { ok: false, error: 'item', items: [] };
+  return { ok: true, items: out, sum: sum };
+}
+function totalOf_(items) {
+  var t = 0;
+  (items || []).forEach(function (i) { t += (Number(i.qty) || 0) * (Number(i.price) || 0); });
+  return t;
+}
+
+function addOrder_(d) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var st = shopState_();
+    if (!st.open) return { ok: false, error: 'closed' };
+    var sh = sh_();
+    var cashier = '';
+    try { var who = who_(d.token); if (who) cashier = who.user; } catch (e) {}
+    if (!cashier) cashier = onShift_();
+    var id = '#' + (sh.getLastRow());
+    var TYPES = { dine: 'صالة', pickup: 'تيك أواي', delivery: 'دليفري' };
+    var type = TYPES[d.mode] || 'صالة';
+    var place = '', fee = 0;
+    if ((d.mode === 'delivery') && d.place) {
+      var pp = placeByName_(d.place);
+      if (pp) { place = pp.place; fee = pp.fee; }
+    }
+    var pr = priceItems_(d.items);
+  if (!pr.ok) return pr;
+  var total = pr.sum + fee;
+    sh.appendRow([new Date(), id, type, String(d.table || ''), String(d.name || ''), String(d.phone || ''), String(d.address || ''),
+      itemsText_(pr.items), total, String(d.note || ''), (cashier ? 'استلام' : 'جديد'), '']);
+    var row = sh.getLastRow();
+    // keep table/name/phone/address as text, and write them back so a phone keeps its leading zero
+    sh.getRange(row, 4, 1, 4).setNumberFormat('@').setValues([[
+      String(d.table || ''), String(d.name || ''), String(d.phone || ''), String(d.address || '')]]);
+    sh.getRange(row, 2).setNumberFormat('@');
+    if (cashier) sh.getRange(row, 14).setValue(cashier);
+    if (place || fee) { sh.getRange(row, 15).setValue(place); sh.getRange(row, 16).setValue(fee); }
+    return { ok: true, id: id, total: total };
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
+}
+
+function rows_() {
+  var sh = sh_();
+  var v = sh.getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < v.length; i++) {
+    var r = v[i];
+    if (String(r[11]) === 'x') continue;
+    var tsv = r[0] instanceof Date ? r[0].getTime() : (typeof r[0] === 'number' ? r[0] : new Date(String(r[0])).getTime());
+    if (!isFinite(tsv)) tsv = 0;
+    out.push({ row: i + 1, ts: tsv,
+      time: r[0] ? Utilities.formatDate(new Date(r[0]), 'Africa/Cairo', 'dd/MM HH:mm') : '',
+      id: r[1], type: normType_(r[2]), table: r[3], name: r[4], phone: r[5], address: r[6],
+      items: r[7], total: r[8], note: r[9], status: normStatus_(r[10]), cancelledAt: r[12] || '', cashier: r[13] || '',
+      place: r[14] || '', fee: Number(r[15]) || 0, refunds: r[16] || '' });
+  }
+  return out;
+}
+
+function list_() { return rows_().reverse(); }
+
+function scopedList_(d) {
+  var all = list_();
+  var w = who_(d.token);
+  if (w && w.role !== 'admin') {
+    // a cashier sees only the orders of the shift he is on, nothing from earlier shifts
+    var sh = shiftOf_(w.user);
+    var from = sh ? Number(sh.start) : Infinity;
+    all = all.filter(function (o) {
+      if (String(o.cashier || '').toLowerCase() !== String(w.user).toLowerCase()) return false;
+      return Number(o.ts || 0) >= from;
+    });
+  }
+  return all;
+}
+
+function isCancel_(v) { return String(v || '').indexOf('\u0644\u063a') >= 0; }
+
+/* an order goes جديد -> استلام (printed for the kitchen) -> سداد (money taken, done) */
+function normType_(t) {
+  var v = String(t == null ? '' : t);
+  return v === 'استلام' ? 'تيك أواي' : v;   // the pickup type was renamed
+}
+function normStatus_(s) {
+  var v = String(s == null ? '' : s);
+  if (v === 'خلص') return 'سداد';
+  if (v === 'بيتحضر') return 'استلام';
+  return v;
+}
+
+function inClosed_(ts) {
+  var v = closes_().getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    var st = String(v[i][14]);
+    if (st !== 'pending' && st !== 'approved') continue;
+    var from = v[i][2] ? new Date(v[i][2]).getTime() : 0;
+    var to = v[i][3] ? new Date(v[i][3]).getTime() : 0;
+    if (ts >= from && ts <= to) return true;
+  }
+  return false;
+}
+
+function setStatus_(d) {
+  var sh = sh_();
+  var row = Number(d.row);
+  var status = normStatus_(d.status);
+  if (status !== 'جديد' && status !== 'استلام' && status !== 'سداد' && !isCancel_(status)) return { ok: false, error: 'state' };
+  var w = who_(d.token);
+  if (!w) return { ok: false, error: 'auth' };
+  if (w.role !== 'admin' && isCancel_(status)) return { ok: false, error: 'admin' };
+  if (w && w.role !== 'admin') {
+    var cashOf = String(sh.getRange(row, 14).getValue() || '').toLowerCase();
+    if (cashOf !== String(w.user).toLowerCase()) return { ok: false, error: 'own' };
+  }
+  var rowTs = 0;
+  try { var tv = sh.getRange(row, 1).getValue(); rowTs = tv instanceof Date ? tv.getTime() : new Date(String(tv)).getTime(); } catch (e) {}
+  if (w.role !== 'admin') {
+    var myShift = shiftOf_(w.user);
+    var myStart = myShift ? Number(myShift.start) : 0;
+    if (!myStart || !rowTs || rowTs < myStart) return { ok: false, error: 'own' };
+  }
+  if (rowTs && inClosed_(rowTs) && !d.reopen) return { ok: false, error: 'locked' };
+  var stamp = '';
+  if (isCancel_(status)) {
+    var pw = cancelPw_();
+    if (!pw) return { ok: false, error: 'nopw' };
+    if (String(d.pw || '') !== pw) return { ok: false, error: 'pw' };
+    stamp = Utilities.formatDate(new Date(), 'Africa/Cairo', 'dd/MM HH:mm') + ' (الداشبورد)' + (d.reason ? ' · ' + String(d.reason) : '');
+    sh.getRange(1, 13).setValue('cancelledAt');
+    sh.getRange(row, 13).setValue(stamp);
+  } else {
+    sh.getRange(row, 13).setValue('');
+  }
+  sh.getRange(row, 11).setValue(status);
+  return { ok: true, cancelledAt: stamp };
+}
+
+/* ---------- cancel password (server-side only) ---------- */
+
+function cancelPw_() {
+  return PropertiesService.getScriptProperties().getProperty('CANCEL_PW') || '';
+}
+
+function initPw_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var p = PropertiesService.getScriptProperties();
+  var cur = p.getProperty('CANCEL_PW');
+  if (cur && !d.force) return { ok: true, already: true };
+  var pw = String(d.pw || '');
+  if (pw.length < 4) return { ok: false, error: 'short' };
+  p.setProperty('CANCEL_PW', pw);
+  return { ok: true, set: true };
+}
+
+function setPw_(d) {
+  var cur = cancelPw_();
+  if (!cur) return { ok: false, error: 'nopw' };
+  if (String(d.old || '') !== cur) return { ok: false, error: 'old' };
+  var np = String(d['new'] || '');
+  if (np.length < 4) return { ok: false, error: 'short' };
+  PropertiesService.getScriptProperties().setProperty('CANCEL_PW', np);
+  return { ok: true };
+}
+
+function del_(d) {
+  var sh = sh_();
+  sh.getRange(Number(d.row), 12).setValue('x');
+  return { ok: true };
+}
+
+/* ---------- APK delivery (gated, short-lived token) ---------- */
+
+function putApk_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var b64 = String(d.b64 || '');
+  if (!b64) return { ok: false, error: 'empty' };
+  var bytes = Utilities.base64Decode(b64);
+  var p = PropertiesService.getScriptProperties();
+  var CH = 8000;
+  var n = Math.ceil(b64.length / CH);
+  var props = {};
+  for (var i = 0; i < n; i++) props['APK_' + i] = b64.substr(i * CH, CH);
+  props['APK_N'] = String(n);
+  props['APK_LEN'] = String(bytes.length);
+  props['APK_MD5'] = String(d.md5 || '');
+  p.setProperties(props, false);
+  return { ok: true, size: bytes.length, chunks: n };
+}
+
+function apkB64_() {
+  var p = PropertiesService.getScriptProperties();
+  var n = Number(p.getProperty('APK_N') || 0);
+  var out = '';
+  for (var i = 0; i < n; i++) out += p.getProperty('APK_' + i) || '';
+  return out;
+}
+
+function mkToken_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var tok = String(d.token || '').replace(/[^A-Za-z0-9]/g, '');
+  if (tok.length < 12) return { ok: false, error: 'token' };
+  var o = { exp: Date.now() + (Number(d.hours || 3) * 3600 * 1000), uses: 0, max: Number(d.max || 3) };
+  PropertiesService.getScriptProperties().setProperty('DL_' + tok, JSON.stringify(o));
+  return { ok: true, token: tok, exp: o.exp, max: o.max };
+}
+
+function checkToken_(tok) {
+  var p = PropertiesService.getScriptProperties();
+  var k = 'DL_' + String(tok).replace(/[^A-Za-z0-9]/g, '');
+  var raw = p.getProperty(k);
+  if (!raw) return false;
+  var o = JSON.parse(raw);
+  if (Date.now() > o.exp || o.uses >= o.max) { p.deleteProperty(k); return false; }
+  o.uses++;
+  p.setProperty(k, JSON.stringify(o));
+  return true;
+}
+
+function page_(body) {
+  return '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>A-ONE</title><style>'
+    + 'html,body{margin:0;height:100%;background:#0B0A08;color:#F6F1E6;'
+    + 'font-family:"Segoe UI",Tahoma,Arial,sans-serif;text-align:center}'
+    + 'body{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;box-sizing:border-box}'
+    + '.lg{font-size:34px;font-weight:900;color:#EFD79B;letter-spacing:2px;margin-bottom:6px}'
+    + '.sb{color:#A79C88;font-size:14px;margin-bottom:34px}'
+    + 'a.b,a.b:visited{display:block;width:100%;max-width:320px;padding:20px 0;border-radius:16px;'
+    + 'background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;font-size:20px;font-weight:900;'
+    + 'text-decoration:none;box-shadow:0 6px 18px rgba(200,162,74,.25)}'
+    + '.hint{margin-top:22px;color:#A79C88;font-size:13px;line-height:1.7;max-width:320px}'
+    + '.err{color:#EFD79B;font-size:17px;font-weight:800}'
+    + '</style></head><body>' + body + '</body></html>';
+}
+
+function expiredPage_() {
+  return page_('<div class="lg">A-ONE</div><div class="sb">الرابط انتهى</div>'
+    + '<div class="hint">اطلب رابط جديد.</div>');
+}
+
+function dlPage_() {
+  var b64 = apkB64_();
+  if (!b64) return expiredPage_();
+  var js = 'var B="' + b64 + '";'
+    + 'function mk(){var s=atob(B),n=s.length,u=new Uint8Array(n);'
+    + 'for(var i=0;i<n;i++)u[i]=s.charCodeAt(i);'
+    + 'return URL.createObjectURL(new Blob([u],{type:"application/vnd.android.package-archive"}));}'
+    + 'function go(){try{var u=mk();var a=document.getElementById("d");a.href=u;'
+    + 'var t=document.createElement("a");t.href=u;t.download="a-one-orders.apk";'
+    + 'document.body.appendChild(t);t.click();document.getElementById("h").textContent="لو مفيش تحميل، اضغط الزرار تاني";}'
+    + 'catch(e){document.getElementById("h").textContent="حصل خطأ، اضغط الزرار تاني";}}'
+    + 'window.onload=function(){document.getElementById("d").onclick=function(ev){ev.preventDefault();go();return false;};go();};';
+  return page_('<div class="lg">A-ONE</div><div class="sb">تطبيق الطلبات</div>'
+    + '<a class="b" id="d" href="#" download="a-one-orders.apk">تحميل التطبيق</a>'
+    + '<div class="hint" id="h">بعد التحميل افتح الملف واضغط تثبيت.</div>'
+    + '<script>' + js + '</script>');
+}
+
+/* ---------- accounts (computed on the server) ---------- */
+
+function stats_(d) {
+  var from = Number(d.from || 0), to = Number(d.to || 0);
+  var all = rows_();
+  var inRange = all.filter(function (o) { return o.ts >= from && o.ts < to; });
+  var live = inRange.filter(function (o) { return !isCancel_(o.status); });
+  var byType = { 'صالة': { n: 0, t: 0 }, 'تيك أواي': { n: 0, t: 0 }, 'دليفري': { n: 0, t: 0 } };
+  var total = 0;
+  live.forEach(function (o) {
+    var t = Number(o.total) || 0;
+    total += t;
+    var k = normType_(o.type);
+    if (!byType[k]) byType[k] = { n: 0, t: 0 };
+    byType[k].n++;
+    byType[k].t += t;
+  });
+  var canc = inRange.filter(function (o) { return isCancel_(o.status); });
+  var cancTotal = 0;
+  canc.forEach(function (o) { cancTotal += Number(o.total) || 0; });
+  return { ok: true, from: from, to: to, count: live.length, total: total, byType: byType,
+    cancelledCount: canc.length, cancelledTotal: cancTotal, orders: inRange };
+}
+
+/* ---------- accounts, sessions ---------- */
+
+var USERS_SHEET = 'users';
+var CLOSES_SHEET = 'closes';
+var TREAS_SHEET = 'treasury';
+var PLACES_SHEET = 'places';
+
+function sheetNamed_(name, header) {
+  var ss = ss_();
+  var sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.appendRow(header);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function users_() { return sheetNamed_(USERS_SHEET, ['user','name','role','salt','hash','active','created']); }
+function closes_() { return sheetNamed_(CLOSES_SHEET, ['id','cashier','from','to','count','total','dine','dineT','pickup','pickupT','delivery','deliveryT','cancelled','cancelledT','status','createdAt','approvedAt','approvedBy']); }
+function places_() { return sheetNamed_(PLACES_SHEET, ['place','fee']); }
+function treas_() { return sheetNamed_(TREAS_SHEET, ['time','kind','ref','cashier','amount','note','by']); }
+
+function salt_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 12); }
+function hash_(pw, salt) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(salt) + '|' + String(pw))
+    .map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+function findUser_(u) {
+  var v = users_().getDataRange().getValues();
+  var key = String(u || '').trim().toLowerCase();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]).trim().toLowerCase() === key) return { row: i + 1, user: v[i][0], name: v[i][1], role: v[i][2], salt: v[i][3], hash: v[i][4], active: String(v[i][5]) !== 'x' };
+  }
+  return null;
+}
+function login_(d) {
+  var u = String(d.user || '').trim();
+  var pw = String(d.pw || '');
+  if (!u || !pw) return { ok: false, error: 'missing' };
+  // first run: the dashboard key becomes the admin password
+  if (users_().getLastRow() < 2) {
+    if (pw !== DASH_KEY) return { ok: false, error: 'bad' };
+    var salt = salt_();
+    users_().appendRow(['admin', 'المدير', 'admin', salt, hash_(pw, salt), '', new Date()]);
+    return openSession_('admin');
+  }
+  var rec = findUser_(u);
+  if (!rec || !rec.active) return { ok: false, error: 'bad' };
+  if (hash_(pw, rec.salt) !== String(rec.hash)) return { ok: false, error: 'bad' };
+  return openSession_(rec.user);
+}
+function openSession_(user) {
+  var rec = findUser_(user);
+  if (!rec) return { ok: false, error: 'bad' };
+  var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+  var o = { user: rec.user, name: rec.name, role: rec.role, exp: Date.now() + 60 * 24 * 3600 * 1000 };
+  if (rec.role === 'cashier' && !shiftOf_(rec.user)) {
+    // one cashier at a time: a second one cannot open a shift while another is open
+    var others = onShiftList_().filter(function (u) { return String(u).toLowerCase() !== String(rec.user).toLowerCase(); });
+    if (others.length) {
+      var holder = findUser_(others[0]);
+      return { ok: false, error: 'shift', by: (holder ? holder.name : others[0]), holder: String(others[0]) };
+    }
+    PropertiesService.getScriptProperties().setProperty(shiftKey_(rec.user), JSON.stringify({ start: Date.now(), by: 'signin' }));
+    claimUnassigned_(rec.user);
+  }
+  PropertiesService.getScriptProperties().setProperty('S_' + token, JSON.stringify(o));
+  // the daily backup needs no trigger: the first sign-in of each day takes it
+  try { autoBackup_(); } catch (e) {}
+  return { ok: true, token: token, user: rec.user, name: rec.name, role: rec.role };
+}
+function who_(token) {
+  if (!token) return null;
+  var p = PropertiesService.getScriptProperties();
+  var raw = p.getProperty('S_' + token);
+  if (!raw) return null;
+  var o = JSON.parse(raw);
+  if (Date.now() > o.exp) { p.deleteProperty('S_' + token); return null; }
+  return o;
+}
+var AUDIT_ACTIONS = { delete: 1, refund: 1, transfer: 1, voucher: 1, reverse: 1, padd: 1, pedit: 1, pdel: 1,
+  tadd: 1, tedit: 1, tdel: 1, usersave: 1, shopset: 1, wipe: 1, cdel: 1, menuset: 1, shiftclose: 1, approve: 1 };
+
+function auditSheet_() {
+  var ss = ss_();
+  var sh = ss.getSheetByName('audit');
+  if (!sh) {
+    sh = ss.insertSheet('audit');
+    sh.appendRow(['time', 'user', 'action', 'row', 'target', 'detail']);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function audit_(w, a, d) {
+  var pick = {};
+  ['row', 'id', 'user', 'old', 'place', 'name', 'amount', 'status', 'reason', 'closed', 'force', 'b64'].forEach(function (k) {
+    if (d[k] !== undefined && d[k] !== null && d[k] !== '') pick[k] = (k === 'b64') ? '(bytes)' : d[k];
+  });
+  var target = pick.user || pick.place || pick.name || pick.id || (pick.row ? ('row ' + pick.row) : '');
+  auditSheet_().appendRow([new Date(), String(w.user || ''), a, pick.row || '', String(target || ''), JSON.stringify(pick)]);
+}
+function auditList_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var v = auditSheet_().getDataRange().getValues();
+  var out = [];
+  for (var i = v.length - 1; i >= 1 && out.length < 60; i--) {
+    out.push({ time: v[i][0], user: v[i][1], action: v[i][2], target: v[i][4], detail: v[i][5] });
+  }
+  return { ok: true, log: out };
+}
+function requireAdmin_(d) { var w = who_(d.token); return (w && w.role === 'admin') ? w : null; }
+function logout_(d) {
+  var p = PropertiesService.getScriptProperties();
+  if (d.token) p.deleteProperty('S_' + d.token);
+  return { ok: true };
+}
+function listUsers_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var v = users_().getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < v.length; i++) out.push({ user: v[i][0], name: v[i][1], role: v[i][2], active: String(v[i][5]) !== 'x' });
+  return { ok: true, users: out };
+}
+function saveUser_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var u = String(d.user || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+  if (!u.length) return { ok: false, error: 'user' };
+  var rec = findUser_(u);
+  var role = d.role === 'admin' ? 'admin' : 'cashier';
+  var active = d.active === false ? 'x' : '';
+  if (rec) {
+    var sh = users_();
+    sh.getRange(rec.row, 2).setValue(String(d.name || rec.name));
+    sh.getRange(rec.row, 3).setValue(role);
+    sh.getRange(rec.row, 6).setValue(active);
+    if (d.pw) { var s2 = salt_(); sh.getRange(rec.row, 4).setValue(s2); sh.getRange(rec.row, 5).setValue(hash_(String(d.pw), s2)); }
+  } else {
+    if (!d.pw) return { ok: false, error: 'pw' };
+    var salt = salt_();
+    users_().appendRow([u, String(d.name || u), role, salt, hash_(String(d.pw), salt), active, new Date()]);
+  }
+  try { treasuryFor_(u, String(d.name || u), role); } catch (e) {}
+  return { ok: true, user: u };
+}
+
+/* ---------- shifts and closes ---------- */
+
+function shiftKey_(user) { return 'SHIFT_' + String(user).toLowerCase(); }
+function shiftOf_(user) {
+  var raw = PropertiesService.getScriptProperties().getProperty(shiftKey_(user));
+  return raw ? JSON.parse(raw) : null;
+}
+function startShift_(d) {
+  var w = who_(d.token); if (!w) return { ok: false, error: 'auth' };
+  var cur = shiftOf_(w.user);
+  if (cur) return { ok: true, already: true, start: cur.start };
+  PropertiesService.getScriptProperties().setProperty(shiftKey_(w.user), JSON.stringify({ start: Date.now() }));
+  return { ok: true, start: Date.now() };
+}
+function sumFor_(user, from, to) {
+  var live = [], canc = [];
+  rows_().forEach(function (o) {
+    if (o.ts < from || o.ts >= to) return;
+    if (user && String(o.cashier || '').toLowerCase() !== String(user).toLowerCase()) return;
+    if (isCancel_(o.status)) canc.push(o); else live.push(o);
+  });
+  var byType = { 'صالة': { n: 0, t: 0 }, 'تيك أواي': { n: 0, t: 0 }, 'دليفري': { n: 0, t: 0 } };
+  var total = 0;
+  live.forEach(function (o) {
+    var t = Number(o.total) || 0; total += t;
+    var k = normType_(o.type);
+    if (!byType[k]) byType[k] = { n: 0, t: 0 };
+    byType[k].n++; byType[k].t += t;
+  });
+  var ct = 0; canc.forEach(function (o) { ct += Number(o.total) || 0; });
+  return { count: live.length, total: total, byType: byType, cancelledCount: canc.length, cancelledTotal: ct };
+}
+function shiftInfo_(d) {
+  var w = who_(d.token); if (!w) return { ok: false, error: 'auth' };
+  var sh = shiftOf_(w.user);
+  var from = sh ? sh.start : Date.now();
+  var s = sumFor_(w.role === 'admin' && d.user ? d.user : w.user, from, Date.now() + 60000);
+  return { ok: true, open: !!sh, start: sh ? sh.start : 0, summary: s };
+}
+function closeShift_(d) {
+  var w = who_(d.token); if (!w) return { ok: false, error: 'auth' };
+  var target = (w.role === 'admin' && d.user) ? String(d.user) : '';
+  if (w.role !== 'admin') return { ok: false, error: 'admin' };
+  if (!target) return { ok: false, error: 'user' };
+  var sh = shiftOf_(target);
+  if (!sh) return { ok: false, error: 'noshift' };
+  var to = Date.now();
+  var open = 0;
+  rows_().forEach(function (o) {
+    if (String(o.cashier || '').toLowerCase() !== String(target).toLowerCase()) return;
+    if (o.ts < sh.start || o.ts > to) return;
+    if (!isCancel_(o.status) && normStatus_(o.status) !== 'سداد') open++;
+  });
+  if (open > 0) return { ok: false, error: 'open', count: open };
+  var s = sumFor_(target, sh.start, to + 1000);
+  var sh2 = closes_();
+  var id = 'C' + sh2.getLastRow();
+  sh2.appendRow([id, target, new Date(sh.start), new Date(to), s.count, s.total,
+    s.byType['صالة'].n, s.byType['صالة'].t, s.byType['تيك أواي'].n, s.byType['تيك أواي'].t,
+    s.byType['دليفري'].n, s.byType['دليفري'].t, s.cancelledCount, s.cancelledTotal, 'pending', new Date(), '', '']);
+  PropertiesService.getScriptProperties().deleteProperty(shiftKey_(target));
+  // the money in that till moves to the admin treasury as part of the close
+  try {
+    var cash = treasuryFor_(target, target, 'cashier');
+    var adm = adminTreasury_();
+    post_('close_credit', '', cash.id, s.total, id, 'تقفيل شيفت ' + id, w.name || w.user);
+    var bal = balances_();
+    var move = (bal[cash.id] ? bal[cash.id].amount : 0);
+    if (move > 0) post_('transfer', cash.id, adm.id, move, id, 'تحويل تقفيل ' + id, w.name || w.user);
+    closes_().getRange(sh2.getLastRow(), 15).setValue('settled');
+  } catch (e) {}
+  return { ok: true, id: id, summary: s, from: sh.start, to: to };
+}
+function closesList_(d) {
+  var w = who_(d.token); if (!w) return { ok: false, error: 'auth' };
+  var v = closes_().getDataRange().getValues();
+  var mvAll = movSheet_().getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < v.length; i++) {
+    var row = { id: v[i][0], cashier: v[i][1], from: v[i][2] ? new Date(v[i][2]).getTime() : 0, to: v[i][3] ? new Date(v[i][3]).getTime() : 0,
+      count: v[i][4], total: v[i][5], dine: v[i][6], dineT: v[i][7], pickup: v[i][8], pickupT: v[i][9],
+      delivery: v[i][10], deliveryT: v[i][11], cancelled: v[i][12], cancelledT: v[i][13], status: v[i][14] };
+    var cashT = treasuryFor_(String(row.cashier), String(row.cashier), 'cashier');
+    var vTo = row.to;
+    for (var q = 1; q < mvAll.length; q++) {
+      if (String(mvAll[q][1]) === 'transfer' && String(mvAll[q][5]) === String(row.id)) { vTo = mvAll[q][0] ? new Date(mvAll[q][0]).getTime() : vTo; break; }
+    }
+    if (String(row.status) !== 'settled') vTo = Math.max(vTo, Date.now());
+    row.vouchers = vouchersFor_(cashT.id, row.from, vTo);
+    var vsum = 0; row.vouchers.forEach(function (v) { vsum += v.amount; });
+    row.vouchersTotal = vsum;
+    row.net = (Number(row.total) || 0) - vsum;
+    if (w.role === 'admin' || String(row.cashier).toLowerCase() === String(w.user).toLowerCase()) out.push(row);
+  }
+  return { ok: true, closes: out };
+}
+/* ---------- daily backup ----------
+   every day the whole spreadsheet is copied to a dated file in the same Drive,
+   so the data lives outside this project; the newest 30 are kept */
+function backupDaily() {
+  var ss = ss_();
+  var name = 'A-ONE backup ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HHmm');
+  var copy = ss.copy(name);
+  var p = PropertiesService.getScriptProperties();
+  var ids = [];
+  try { ids = JSON.parse(p.getProperty('BACKUPS') || '[]') || []; } catch (e) { ids = []; }
+  ids.unshift({ id: copy.getId(), name: name, at: Date.now() });
+  if (ids.length > 30) ids = ids.slice(0, 30);
+  p.setProperty('BACKUPS', JSON.stringify(ids));
+  return { ok: true, id: copy.getId(), name: name, kept: ids.length };
+}
+function autoBackup_() {
+  var p = PropertiesService.getScriptProperties();
+  var today = Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd');
+  if (p.getProperty('LAST_BACKUP') === today) return;
+  p.setProperty('LAST_BACKUP', today);
+  backupDaily();
+}
+function backupNow_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  return backupDaily();
+}
+/* proves the newest backup can be opened and holds the same data as the live file */
+function backupCheck_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var p = PropertiesService.getScriptProperties();
+  var ids = [];
+  try { ids = JSON.parse(p.getProperty('BACKUPS') || '[]') || []; } catch (e) { ids = []; }
+  if (!ids.length) return { ok: false, error: 'none' };
+  var b = SpreadsheetApp.openById(ids[0].id);
+  var live = ss_();
+  var out = { ok: true, name: ids[0].name, sheets: [] };
+  var names = live.getSheets().map(function (s) { return s.getName(); });
+  for (var i = 0; i < names.length; i++) {
+    var a = live.getSheetByName(names[i]);
+    var c = b.getSheetByName(names[i]);
+    out.sheets.push({ name: names[i], live: a ? Math.max(0, a.getLastRow() - 1) : -1, backup: c ? Math.max(0, c.getLastRow() - 1) : -1 });
+  }
+  var ordersLive = live.getSheetByName('orders');
+  var ordersBk = b.getSheetByName('orders');
+  if (ordersLive && ordersBk) {
+    var lv = ordersLive.getDataRange().getValues(), bv = ordersBk.getDataRange().getValues();
+    var same = lv.length === bv.length;
+    if (same) for (var r = 0; r < lv.length && same; r++) for (var c2 = 0; c2 < 12; c2++) if (String(lv[r][c2]) !== String(bv[r][c2])) { same = false; break; }
+    out.ordersIdentical = same;
+  }
+  return out;
+}
+
+/* start from zero: orders, closes and money movements are cleared, the cashiers,
+   their treasuries and the places stay */
+function wipe_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var ss = ss_();
+  ['closes', 'movements'].forEach(function (nm) {
+    var sh = ss.getSheetByName(nm);
+    if (sh && sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
+  });
+  var o = sh_();
+  if (o.getLastRow() > 1) o.deleteRows(2, o.getLastRow() - 1);
+  var p = PropertiesService.getScriptProperties();
+  var v = users_().getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][2]) === 'cashier') p.deleteProperty(shiftKey_(String(v[i][0])));
+  }
+  return { ok: true };
+}
+
+/* install the daily trigger (runs the backup at 4am every day) */
+function makeTrigger_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  try {
+    ScriptApp.getProjectTriggers().forEach(function (t) {
+      if (t.getHandlerFunction() === 'backupDaily') ScriptApp.deleteTrigger(t);
+    });
+    ScriptApp.newTrigger('backupDaily').timeBased().everyDays(1).atHour(4).create();
+    var list = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+    return { ok: true, triggers: list };
+  } catch (e) { return { ok: false, error: String(e) }; }
+}
+
+function backupList_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var p = PropertiesService.getScriptProperties();
+  var ids = [];
+  try { ids = JSON.parse(p.getProperty('BACKUPS') || '[]') || []; } catch (e) { ids = []; }
+  return { ok: true, backups: ids };
+}
+
+/* a return: the admin only, on an order that was paid, out of the admin treasury */
+function refund_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var sh = sh_();
+  var row = Number(d.row);
+  if (!row || row < 2) return { ok: false, error: 'row' };
+  var total = Number(sh.getRange(row, 9).getValue()) || 0;
+  var st = normStatus_(sh.getRange(row, 11).getValue());
+  if (st !== 'سداد') return { ok: false, error: 'state' };
+  var amt = Number(d.amount);
+  if (!isFinite(amt) || amt <= 0) return { ok: false, error: 'amount' };
+  if (amt > total) return { ok: false, error: 'amount' };
+  var adm = adminTreasury_();
+  var bal = balances_();
+  var have = bal[adm.id] ? bal[adm.id].amount : 0;
+  if (amt > have) return { ok: false, error: 'money' };
+  var id = String(sh.getRange(row, 2).getValue() || '');
+  post_('refund', adm.id, '', amt, 'R' + row, 'مرتجع ' + id + (d.reason ? ' · ' + d.reason : ''), w.name || w.user);
+  var prev = String(sh.getRange(row, 17).getValue() || '');
+  var stamp = Utilities.formatDate(new Date(), 'Africa/Cairo', 'dd/MM HH:mm');
+  sh.getRange(row, 17).setValue((prev ? prev + ' | ' : '') + amt + ' ج.م ' + stamp + (d.reason ? ' · ' + d.reason : ''));
+  return { ok: true, refunded: amt, id: id };
+}
+
+/* an empty close (nothing sold, no money moved) can be removed; a close with
+   anything in it stays forever */
+function cdel_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var sh = closes_(), v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]) !== String(d.id)) continue;
+    if ((Number(v[i][4]) || 0) > 0 || (Number(v[i][5]) || 0) > 0) return { ok: false, error: 'has' };
+    var mv = movSheet_().getDataRange().getValues();
+    for (var j = 1; j < mv.length; j++) {
+      if (String(mv[j][5]) !== String(d.id)) continue;
+      if ((Number(mv[j][4]) || 0) === 0) continue;   // a zero-amount line is not money
+      return { ok: false, error: 'has' };
+    }
+    sh.deleteRow(i + 1);
+    return { ok: true };
+  }
+  return { ok: false, error: 'none' };
+}
+
+/* one closed shift in full: its orders and its money movements, kept forever */
+function closeOrders_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var v = closes_().getDataRange().getValues();
+  var rec = null;
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]) !== String(d.id)) continue;
+    rec = { id: String(v[i][0]), cashier: String(v[i][1]),
+      from: v[i][2] ? new Date(v[i][2]).getTime() : 0, to: v[i][3] ? new Date(v[i][3]).getTime() : 0,
+      count: Number(v[i][4]) || 0, total: Number(v[i][5]) || 0,
+      dine: Number(v[i][6]) || 0, dineT: Number(v[i][7]) || 0,
+      pickup: Number(v[i][8]) || 0, pickupT: Number(v[i][9]) || 0,
+      delivery: Number(v[i][10]) || 0, deliveryT: Number(v[i][11]) || 0,
+      cancelled: Number(v[i][12]) || 0, cancelledT: Number(v[i][13]) || 0,
+      status: String(v[i][14] || '') };
+    break;
+  }
+  if (!rec) return { ok: false, error: 'none' };
+  if (w.role !== 'admin' && rec.cashier.toLowerCase() !== String(w.user).toLowerCase()) return { ok: false, error: 'auth' };
+  var orders = list_().filter(function (o) {
+    return String(o.cashier || '').toLowerCase() === rec.cashier.toLowerCase() && Number(o.ts || 0) >= rec.from && Number(o.ts || 0) <= rec.to;
+  });
+  var mv = movSheet_().getDataRange().getValues(), moves = [];
+  for (var j = 1; j < mv.length; j++) {
+    if (String(mv[j][5]) !== rec.id) continue;
+    moves.push({ kind: String(mv[j][1]), from: String(mv[j][2] || ''), to: String(mv[j][3] || ''),
+      amount: Number(mv[j][4]) || 0, note: String(mv[j][6] || '') });
+  }
+  var cashT = treasuryFor_(rec.cashier, rec.cashier, 'cashier');
+  var vou = vouchersFor_(cashT.id, rec.from, rec.to);
+  var vsum = 0; vou.forEach(function (x) { vsum += Number(x.amount) || 0; });
+  return { ok: true, close: rec, orders: orders, moves: moves, vouchers: vou, vouchersTotal: vsum, net: rec.total - vsum };
+}
+
+function approveClose_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var sh = closes_();
+  var v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === String(d.id)) {
+      if (String(v[i][14]) !== 'pending') return { ok: false, error: 'state' };
+      sh.getRange(i + 1, 15).setValue(d.reject ? 'rejected' : 'approved');
+      sh.getRange(i + 1, 17).setValue(new Date());
+      sh.getRange(i + 1, 18).setValue(w.name || w.user);
+      if (!d.reject) {
+        var cash = treasuryFor_(String(v[i][1]), v[i][1], 'cashier');
+        post_('close_credit', '', cash.id, Number(v[i][5]) || 0, v[i][0], 'تقفيل شيفت ' + v[i][0], w.name || w.user);
+      }
+      return { ok: true, id: v[i][0], amount: v[i][5] };
+    }
+  }
+  return { ok: false, error: 'notfound' };
+}
+function treasSheet_() { return sheetNamed_('treasuries', ['id','name','owner','kind','created']); }
+function movSheet_() { return sheetNamed_('movements', ['time','kind','from','to','amount','ref','note','by']); }
+
+function treasuryFor_(user, name, kind) {
+  var sh = treasSheet_();
+  var v = sh.getDataRange().getValues();
+  var key = String(user || '').toLowerCase();
+  // resolve a display name to the canonical username first
+  var rec = findUser_(user);
+  if (!rec) {
+    for (var k = 1; k < v.length; k++) if (String(v[k][1]).toLowerCase() === key && v[k][3] === 'cashier') { rec = { user: v[k][2], name: v[k][1] }; break; }
+  }
+  var owner = rec ? rec.user : String(user || '');
+  var label = rec ? (rec.name || rec.user) : (name || user);
+  for (var i = 1; i < v.length; i++) if (String(v[i][2]).toLowerCase() === String(owner).toLowerCase()) return { id: v[i][0], name: v[i][1] };
+  var id = 'T' + (sh.getLastRow());
+  sh.appendRow([id, label, owner, kind || 'cashier', new Date()]);
+  return { id: id, name: label };
+}
+function adminTreasury_() { return treasuryFor_('admin', 'خزنة الأدمن', 'admin'); }
+
+function balances_() {
+  var sh = treasSheet_();
+  var v = sh.getDataRange().getValues();
+  var bal = {};
+  for (var i = 1; i < v.length; i++) bal[v[i][0]] = { id: v[i][0], name: v[i][1], owner: v[i][2], kind: v[i][3], amount: 0 };
+  var mv = movSheet_().getDataRange().getValues();
+  for (var j = 1; j < mv.length; j++) {
+    var amt = Number(mv[j][4]) || 0, from = String(mv[j][2] || ''), to = String(mv[j][3] || '');
+    if (to && bal[to]) bal[to].amount += amt;
+    if (from && bal[from]) bal[from].amount -= amt;
+  }
+  return bal;
+}
+function treasury_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var bal = balances_();
+  var mv = movSheet_().getDataRange().getValues();
+  var out = [];
+  for (var j = 1; j < mv.length; j++) {
+    out.push({ time: mv[j][0] ? new Date(mv[j][0]).getTime() : 0, kind: mv[j][1], from: mv[j][2], to: mv[j][3],
+      amount: Number(mv[j][4]) || 0, ref: mv[j][5], note: mv[j][6], by: mv[j][7] });
+  }
+  return { ok: true, treasuries: bal, entries: out.reverse() };
+}
+function cashierTreasury_(d) {
+  var w = who_(d.token); if (!w) return { ok: false, error: 'auth' };
+  var bal = balances_();
+  var mine = null;
+  Object.keys(bal).forEach(function (k) { if (String(bal[k].owner).toLowerCase() === String(w.user).toLowerCase()) mine = bal[k]; });
+  return { ok: true, treasury: mine, pending: pendingFor_(w.user) };
+}
+function pendingFor_(user) {
+  var v = closes_().getDataRange().getValues();
+  var sum = 0, n = 0;
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][1]) !== String(user)) continue;
+    if (String(v[i][14]) === 'pending') { sum += Number(v[i][5]) || 0; n++; }
+  }
+  return { count: n, total: sum };
+}
+function post_(kind, from, to, amount, ref, note, by) {
+  movSheet_().appendRow([new Date(), kind, from || '', to || '', amount, ref || '', note || '', by || '']);
+  return true;
+}
+function transfer_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var sh = closes_();
+  var v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]) !== String(d.id)) continue;
+    if (String(v[i][14]) !== 'approved' && String(v[i][14]) !== 'pending') return { ok: false, error: 'state' };
+    var mv = movSheet_().getDataRange().getValues();
+    for (var j = 1; j < mv.length; j++) if (String(mv[j][5]) === String(d.id) && String(mv[j][1]) === 'transfer') return { ok: false, error: 'done' };
+    var cash = treasuryFor_(String(v[i][1]), v[i][1], 'cashier');
+    var adm = adminTreasury_();
+    var cashT0 = treasuryFor_(String(v[i][1]), String(v[i][1]), 'cashier');
+    var vs = vouchersFor_(cashT0.id, v[i][2] ? new Date(v[i][2]).getTime() : 0, Date.now());
+    var vsum0 = 0; vs.forEach(function (x) { vsum0 += x.amount; });
+    var full = (Number(v[i][5]) || 0) - vsum0;
+    var amt = d.amount === undefined || d.amount === '' ? full : Number(d.amount) || 0;
+    if (amt <= 0) return { ok: false, error: 'amount' };
+    if (amt > full) return { ok: false, error: 'over', max: full };
+    post_('transfer', cash.id, adm.id, amt, d.id, 'تحويل تقفيل ' + d.id + (amt < full ? ' (جزئي)' : ''), w.name || w.user);
+    if (amt >= full) sh.getRange(i + 1, 15).setValue('settled');
+    return { ok: true, amount: amt, full: full, from: cash.name, to: adm.name };
+  }
+  return { ok: false, error: 'notfound' };
+}
+function voucher_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var amt = Number(d.amount) || 0;
+  if (amt <= 0) return { ok: false, error: 'amount' };
+  if (!String(d.note || '').trim()) return { ok: false, error: 'note' };
+  var bal = balances_();
+  var src;
+  if (d.treasury) {
+    if (!bal[d.treasury]) return { ok: false, error: 'treasury' };
+    src = { id: d.treasury, name: bal[d.treasury].name };
+  } else {
+    src = adminTreasury_();
+    bal = balances_();
+  }
+  var have = bal[src.id] ? bal[src.id].amount : 0;
+  if (have < amt) {
+    // a cashier's drawer can be short until the shift is closed: allow it while a shift is open
+    var owner = bal[src.id] ? bal[src.id].owner : '';
+    var openShift = owner ? shiftOf_(owner) : null;
+    var pend = owner ? pendingFor_(owner) : { total: 0 };
+    if (!(openShift && (have + (pend.total || 0) + 100000 >= amt))) return { ok: false, error: 'funds', balance: have };
+  }
+  var no = 'V' + (movSheet_().getLastRow());
+  post_('voucher', src.id, '', amt, no, 'إذن صرف: ' + String(d.note) + (d.taker ? ' — استلمها: ' + String(d.taker) : ''), w.name || w.user);
+  return { ok: true, amount: amt, no: no, from: src.name, treasury: src.id };
+}
+
+function vouchersFor_(treasuryId, from, to) {
+  var mv = movSheet_().getDataRange().getValues();
+  var out = [];
+  for (var j = 1; j < mv.length; j++) {
+    if (String(mv[j][1]) !== 'voucher') continue;
+    if (String(mv[j][2]) !== String(treasuryId)) continue;
+    var t = mv[j][0] ? new Date(mv[j][0]).getTime() : 0;
+    if (from && t < from) continue;
+    if (to && t > to) continue;
+    out.push({ no: mv[j][5], amount: Number(mv[j][4]) || 0, note: mv[j][6], time: t, by: mv[j][7] });
+  }
+  return out;
+}
+function reverse_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var mv = movSheet_().getDataRange().getValues();
+  var idx = Number(d.row);
+  if (!idx || idx < 2 || idx > mv.length) return { ok: false, error: 'row' };
+  var r = mv[idx - 1];
+  if (String(r[1]) === 'reverse') return { ok: false, error: 'state' };
+  post_('reverse', r[3], r[2], Number(r[4]) || 0, 'R' + idx, 'عكس حركة: ' + String(r[6] || r[1]), w.name || w.user);
+  return { ok: true };
+}
+
+/* ---------- treasury management (admin) ---------- */
+
+function tlist_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var v = users_().getDataRange().getValues();
+  var bal = balances_();
+  var out = [];
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][2]) === 'admin') continue;
+    var u = String(v[i][0]);
+    var mine = null;
+    Object.keys(bal).forEach(function (k) { if (String(bal[k].owner).toLowerCase() === u.toLowerCase()) mine = bal[k]; });
+    var sh = shiftOf_(u);
+    out.push({ user: u, name: v[i][1], active: String(v[i][5]) !== 'x',
+      balance: mine ? mine.amount : 0, shiftOpen: !!sh, shiftStart: sh ? sh.start : 0 });
+  }
+  var adm = adminTreasury_();
+  out.push({ user: 'admin', name: 'خزنة الأدمن', active: true, admin: true,
+    balance: bal[adm.id] ? bal[adm.id].amount : 0, shiftOpen: false, shiftStart: 0 });
+  return { ok: true, treasuries: out };
+}
+
+
+/* ---------- shop open / closed ---------- */
+
+function shopStateOut_() {
+  var st = shopState_();
+  return { ok: true, open: st.open, manual: st.manual, onShift: st.onShift };
+}
+function shopSet_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var p = PropertiesService.getScriptProperties();
+  if (String(d.closed) === '1') p.setProperty('SHOP_CLOSED', '1');
+  else p.deleteProperty('SHOP_CLOSED');
+  return shopStateOut_();
+}
+
+/* ---------- delivery places (name + fee, set by the shop) ---------- */
+
+function placesList_() {
+  var v = places_().getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) {
+    if (!String(v[i][0] || '').trim()) continue;
+    out.push({ place: String(v[i][0]).trim(), fee: Number(v[i][1]) || 0 });
+  }
+  return out;
+}
+function placeByName_(name) {
+  var n = String(name || '').trim().toLowerCase();
+  var l = placesList_();
+  for (var i = 0; i < l.length; i++) if (l[i].place.toLowerCase() === n) return l[i];
+  return null;
+}
+function padd_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var name = String(d.place || '').trim();
+  var fee = Number(d.fee);
+  if (!name) return { ok: false, error: 'place' };
+  if (!isFinite(fee) || fee < 0) return { ok: false, error: 'fee' };
+  if (placeByName_(name)) return { ok: false, error: 'dup' };
+  places_().appendRow([name, fee]);
+  return { ok: true, places: placesList_() };
+}
+function pedit_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var oldn = String(d.old || '').trim().toLowerCase();
+  var name = String(d.place || '').trim();
+  var fee = Number(d.fee);
+  if (!name) return { ok: false, error: 'place' };
+  if (!isFinite(fee) || fee < 0) return { ok: false, error: 'fee' };
+  var sh = places_(), v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0] || '').trim().toLowerCase() === oldn) {
+      sh.getRange(i + 1, 1, 1, 2).setValues([[name, fee]]);
+      return { ok: true, places: placesList_() };
+    }
+  }
+  return { ok: false, error: 'none' };
+}
+function pdel_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var n = String(d.place || '').trim().toLowerCase();
+  var sh = places_(), v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0] || '').trim().toLowerCase() === n) { sh.deleteRow(i + 1); return { ok: true, places: placesList_() }; }
+  }
+  return { ok: false, error: 'none' };
+}
+
+function tadd_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var u = String(d.user || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+  if (!u) return { ok: false, error: 'user' };
+  if (u === 'admin') return { ok: false, error: 'dup' };
+  if (findUser_(u)) return { ok: false, error: 'dup' };
+  if (!String(d.pw || '').length) return { ok: false, error: 'pw' };
+  var salt = salt_();
+  users_().appendRow([u, String(d.name || ('خزنة ' + u)), 'cashier', salt, hash_(String(d.pw), salt), '', new Date()]);
+  treasuryFor_(u, String(d.name || ('خزنة ' + u)), 'cashier');
+  return { ok: true, user: u };
+}
+
+function tedit_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var oldU = String(d.old || '').trim().toLowerCase();
+  var rec = findUser_(oldU);
+  if (!rec || String(rec.role) === 'admin') return { ok: false, error: 'notfound' };
+  var newU = String(d.user || oldU).trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+  if (!newU) return { ok: false, error: 'user' };
+  if (newU !== oldU && findUser_(newU)) return { ok: false, error: 'dup' };
+  var sh = users_();
+  sh.getRange(rec.row, 1).setValue(newU);
+  if (d.name !== undefined) sh.getRange(rec.row, 2).setValue(String(d.name));
+  if (d.active !== undefined) sh.getRange(rec.row, 6).setValue(d.active ? '' : 'x');
+  if (d.pw) { var s2 = salt_(); sh.getRange(rec.row, 4).setValue(s2); sh.getRange(rec.row, 5).setValue(hash_(String(d.pw), s2)); }
+  // the treasury, its history and its open shift follow the number
+  var tv = treasSheet_().getDataRange().getValues();
+  for (var i = 1; i < tv.length; i++) {
+    if (String(tv[i][2]).toLowerCase() === oldU) {
+      treasSheet_().getRange(i + 1, 3).setValue(newU);
+      if (d.name !== undefined) treasSheet_().getRange(i + 1, 2).setValue(String(d.name));
+    }
+  }
+  if (newU !== oldU) {
+    var ov = sh_().getDataRange();
+    var vals = ov.getValues();
+    for (var r = 1; r < vals.length; r++) {
+      if (String(vals[r][13]).toLowerCase() === oldU) sh_().getRange(r + 1, 14).setValue(newU);
+    }
+    var cv = closes_().getDataRange().getValues();
+    for (var c = 1; c < cv.length; c++) {
+      if (String(cv[c][1]).toLowerCase() === oldU) closes_().getRange(c + 1, 2).setValue(newU);
+    }
+    var raw = PropertiesService.getScriptProperties().getProperty(shiftKey_(oldU));
+    if (raw) {
+      PropertiesService.getScriptProperties().setProperty(shiftKey_(newU), raw);
+      PropertiesService.getScriptProperties().deleteProperty(shiftKey_(oldU));
+    }
+    var mv = movSheet_().getDataRange().getValues();
+    for (var m = 1; m < mv.length; m++) {
+      if (String(mv[m][3]).toLowerCase() === oldU || String(mv[m][6] || '').indexOf(oldU) >= 0) {
+        if (String(mv[m][3]).toLowerCase() === oldU) movSheet_().getRange(m + 1, 4).setValue(newU);
+      }
+    }
+  }
+  return { ok: true, user: newU };
+}
+
+function tdel_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var u = String(d.user || '').trim().toLowerCase();
+  var rec = findUser_(u);
+  if (!rec || String(rec.role) === 'admin') return { ok: false, error: 'notfound' };
+  var bal = balances_();
+  var money = 0;
+  Object.keys(bal).forEach(function (k) { if (String(bal[k].owner).toLowerCase() === u) money = bal[k].amount; });
+  var hasOrders = false;
+  rows_().forEach(function (o) { if (String(o.cashier || '').toLowerCase() === u) hasOrders = true; });
+  var hasCloses = false;
+  var cv = closes_().getDataRange().getValues();
+  for (var c = 1; c < cv.length; c++) if (String(cv[c][1]).toLowerCase() === u) hasCloses = true;
+  if (money !== 0 || hasOrders || hasCloses) return { ok: false, error: 'has', balance: money };
+  users_().deleteRow(rec.row);
+  var tv = treasSheet_().getDataRange().getValues();
+  for (var i = tv.length - 1; i >= 1; i--) if (String(tv[i][2]).toLowerCase() === u) treasSheet_().deleteRow(i + 1);
+  return { ok: true };
+}
+
+function mypw_(d) {
+  var w = who_(d.token);
+  if (!w) return { ok: false, error: 'auth' };
+  var cur = String(d.old || ''), np = String(d['new'] || '');
+  if (np.length < 4) return { ok: false, error: 'short' };
+  var rec = findUser_(w.user);
+  if (!rec) return { ok: false, error: 'notfound' };
+  if (hash_(cur, rec.salt) !== String(rec.hash)) return { ok: false, error: 'old' };
+  var salt = salt_();
+  users_().getRange(rec.row, 4).setValue(salt);
+  users_().getRange(rec.row, 5).setValue(hash_(np, salt));
+  return { ok: true };
+}
+
+function claimUnassigned_(user) {
+  try {
+    var sh = sh_();
+    var v = sh.getDataRange().getValues();
+    for (var r = 1; r < v.length; r++) {
+      if (String(v[r][11]) === 'x') continue;
+      if (String(v[r][13] || '').trim() !== '') continue;
+      sh.getRange(r + 1, 14).setValue(user);
+    }
+  } catch (e) {}
+}
+
+function onShiftList_() {
+  var v = users_().getDataRange().getValues();
+  var open = [];
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][2]) !== 'cashier') continue;
+    if (String(v[i][5]) === 'x') continue;
+    if (shiftOf_(String(v[i][0]))) open.push(String(v[i][0]));
+  }
+  return open;
+}
+function onShift_() {
+  var open = onShiftList_();
+  return open.length === 1 ? open[0] : '';
+}
+/* the shop is open only while a cashier is on shift, and never while the admin
+   has set it closed by hand; the manual closed wins over any shift */
+function shopClosedManual_() {
+  return PropertiesService.getScriptProperties().getProperty('SHOP_CLOSED') === '1';
+}
+function shopState_() {
+  var on = onShiftList_();
+  var manual = shopClosedManual_();
+  return { open: !manual && on.length > 0, manual: manual ? 'closed' : 'auto', onShift: on.length };
+}
+
+
+var BRIDGE_KEY = 'bk_bxZEszJdIv2aloNMdMA7CSZKGbdP5Hg-';
+function bridgeOk_(d) { return String(d.bk || '') === BRIDGE_KEY; }
+function blobSheet_() {
+  var ss = ss_();
+  var sh = ss.getSheetByName('blobs');
+  if (!sh) { sh = ss.insertSheet('blobs'); sh.appendRow(['name', 'idx', 'data']); }
+  return sh;
+}
+function putblob_(d) {
+  if (!bridgeOk_(d)) return { ok: false, error: 'auth' };
+  var name = String(d.name || 'blob');
+  var data = String(d.data || '');
+  var sh = blobSheet_();
+  var vals = sh.getDataRange().getValues();
+  for (var i = vals.length - 1; i >= 1; i--) if (String(vals[i][0]) === name) sh.deleteRow(i + 1);
+  var CH = 40000, n = 0;
+  for (var p = 0; p < data.length; p += CH) { sh.appendRow([name, n++, data.slice(p, p + CH)]); }
+  return { ok: true, name: name, chunks: n, len: data.length };
+}
+function getblob_(d) {
+  if (!bridgeOk_(d)) return { ok: false, error: 'auth' };
+  var name = String(d.name || '');
+  var sh = blobSheet_();
+  var vals = sh.getDataRange().getValues();
+  var parts = [];
+  for (var i = 1; i < vals.length; i++) if (String(vals[i][0]) === name) parts.push({ i: Number(vals[i][1]), d: String(vals[i][2]) });
+  if (!parts.length) return { ok: false, error: 'none' };
+  parts.sort(function (a, b) { return a.i - b.i; });
+  return { ok: true, name: name, data: parts.map(function (p) { return p.d; }).join('') };
+}
+function setprop_(d) {
+  if (!bridgeOk_(d)) return { ok: false, error: 'auth' };
+  PropertiesService.getScriptProperties().setProperty(String(d.k), String(d.v || ''));
+  return { ok: true };
+}
+function ghput_(d) {
+  if (!bridgeOk_(d)) return { ok: false, error: 'auth' };
+  var tok = PropertiesService.getScriptProperties().getProperty('GH_TOKEN');
+  if (!tok) return { ok: false, error: 'notoken' };
+  var repo = d.repo || 'hr50098-lang/a-one-menu';
+  var br = d.branch || 'main';
+  var url = 'https://api.github.com/repos/' + repo + '/contents/' + String(d.path);
+  var body = { message: d.msg || 'update', content: String(d.data || ''), branch: br };
+  try {
+    var g = UrlFetchApp.fetch(url + '?ref=' + br, { headers: { Authorization: 'token ' + tok, Accept: 'application/vnd.github+json' }, muteHttpExceptions: true });
+    if (g.getResponseCode() === 200) { body.sha = JSON.parse(g.getContentText()).sha; }
+  } catch (e) {}
+  var r = UrlFetchApp.fetch(url, { method: 'put', contentType: 'application/json', headers: { Authorization: 'token ' + tok, Accept: 'application/vnd.github+json' }, payload: JSON.stringify(body), muteHttpExceptions: true });
+  return { ok: r.getResponseCode() >= 200 && r.getResponseCode() < 300, code: r.getResponseCode(), body: String(r.getContentText()).slice(0, 300) };
+}
