@@ -310,9 +310,15 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <button data-k="day" class="on">تقرير يوم</button>
         <button data-k="range">تقرير فترة</button>
       </div>
-      <div id="reprange">
+      <div class="daybar" id="repdaybar">
+        <button id="repprev">‹ السابق</button>
         <input type="date" id="repfrom">
-        <span id="repto-wrap"><input type="date" id="repto"></span>
+        <button id="repnext">التالي ›</button>
+      </div>
+      <div class="daybar" id="reprangebar" style="display:none">
+        <input type="date" id="repfrom2">
+        <span style="color:var(--muted);font-weight:800;font-size:12px">إلى</span>
+        <input type="date" id="repto">
         <button id="repgo">اعرض</button>
       </div>
       <div class="accbtns" id="repsec">
@@ -394,6 +400,17 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <div class="cxerr" id="perr"></div>
       </div>
       <div id="plist"></div>
+      <div class="tform" style="margin-top:18px">
+        <b>كوبونات الخصم</b>
+        <div class="trow"><input id="ccode" placeholder="الكود"><input id="cval" placeholder="القيمة" inputmode="numeric">
+          <select id="ckind" style="padding:11px;border-radius:11px;border:1px solid var(--line);background:#0B0A08;color:#F6F1E6;font-family:inherit;font-size:13px">
+            <option value="percent">نسبة %</option><option value="fixed">مبلغ ج.م</option></select></div>
+        <div class="trow"><input id="cfrom" placeholder="من تاريخ (اختياري)"><input id="cto" placeholder="لـ تاريخ (اختياري)">
+          <input id="climit" placeholder="أقصى عدد (اختياري)" inputmode="numeric"></div>
+        <div class="tacts"><button id="caddbtn">إضافة كود</button></div>
+        <div class="cxerr" id="cerr"></div>
+      </div>
+      <div id="clistbox"></div>
     </div>
     <div class="empty" id="empty" style="display:none">مفيش طلبات هنا.</div>
   </div>
@@ -446,6 +463,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
           <button data-t="delivery">دليفري</button>
         </div>
         <div id="tillfields"></div>
+        <div id="tillcpnrow" style="display:flex;gap:8px;align-items:center;margin:8px 0">
+          <input id="tcpn" placeholder="كود الخصم" style="flex:1;padding:11px;border-radius:11px;border:1px solid var(--line);background:#0B0A08;color:#F6F1E6;font-family:inherit;font-size:13px;text-align:center">
+          <button id="tcpnok" style="padding:11px 14px;border-radius:11px;border:1px solid var(--line);background:#141009;color:var(--gold-l);font-family:inherit;font-weight:800;font-size:13px">تطبيق</button>
+        </div>
+        <div class="cxerr" id="tcpnmsg"></div>
         <div class="tilltot"><span>الإجمالي</span><b id="tilltotal">0 ج.م</b></div>
         <button id="tillok">تأكيد الأوردر</button>
         <div class="cxerr" id="tillerr"></div>
@@ -659,6 +681,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '<div class="row"><span>' + esc(o.time) + '</span><span></span></div>' +
       '<hr>' + who + '<hr>' + lines + '<hr>' +
       (Number(o.fee) > 0 ? '<div class="row"><span>توصيل' + (o.place ? ' · ' + esc(o.place) : '') + '</span><span>' + Number(o.fee) + ' ج.م</span></div>' : '') +
+      (o.coupon ? '<div class="row"><span>خصم ' + esc(o.coupon) + '</span><span>−' + (Number(o.discount) || 0) + ' ج.م</span></div>' : '') +
       '<div class="row tot"><span class="big">الإجمالي</span><span class="big">' + (Number(o.total) || 0) + ' ج.م</span></div>' +
       (o.note ? '<hr><div>ملاحظات: ' + esc(o.note) + '</div>' : '') +
       '<hr><div class="sub">شكراً لطلبكم</div>' +
@@ -926,6 +949,51 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }).catch(function () { $('cxok').disabled = false; $('cxerr').textContent = 'النت قطع.'; });
   }
 
+  /* ---------- كوبونات: the admin makes the codes ---------- */
+  function loadCoupons() {
+    if (!$('clistbox')) return;
+    $('clistbox').innerHTML = '<div class="tcard">بيتحمّل…</div>';
+    post({ action: 'clist', token: TOKEN }).then(function (r) {
+      if (!r || !r.ok) { $('clistbox').innerHTML = '<div class="tcard">مش قادر أجيب الكوبونات</div>'; return; }
+      var list = r.coupons || [];
+      $('clistbox').innerHTML = list.length ? list.map(function (c) {
+        var kind = c.kind === 'percent' ? (c.value + '%') : (c.value + ' ج.م');
+        var lim = c.limit ? (' · ' + c.used + '/' + c.limit) : (' · استخدم ' + c.used);
+        var dtxt = (c.from || c.to) ? (' · ' + (c.from || '') + ' → ' + (c.to || '')) : '';
+        return '<div class="tcard' + (c.active ? '' : ' off') + '">' +
+          '<span class="num">' + esc(c.code) + '</span>' +
+          '<span class="grow">' + kind + lim + dtxt + (c.active ? '' : ' · متوقف') + '</span>' +
+          '<button data-cstop="' + esc(c.code) + '" data-on="' + (c.active ? '1' : '0') + '">' + (c.active ? 'إيقاف' : 'تشغيل') + '</button>' +
+          '<button data-cdel="' + esc(c.code) + '">حذف</button>' +
+        '</div>';
+      }).join('') : '<div class="tcard">مفيش كوبونات</div>';
+    }).catch(function () { $('clistbox').innerHTML = '<div class="tcard">النت قطع</div>'; });
+  }
+  if ($('caddbtn')) $('caddbtn').addEventListener('click', function () {
+    $('cerr').textContent = '';
+    var body = { action: 'cadd', token: TOKEN, code: $('ccode').value, kind: $('ckind').value,
+      value: $('cval').value, from: $('cfrom').value.trim(), to: $('cto').value.trim(), limit: $('climit').value };
+    post(body).then(function (r) {
+      if (!r || !r.ok) {
+        var m = { code: 'الكود لازم حروف أو أرقام إنجليزي (٢ حرف على الأقل)', value: 'القيمة مش صح', range: 'التاريخ مش صح', dup: 'الكود موجود بالفعل' };
+        $('cerr').textContent = (m[r && r.error] || 'مش قادر أضيف الكود');
+        return;
+      }
+      $('ccode').value = ''; $('cval').value = ''; $('cfrom').value = ''; $('cto').value = ''; $('climit').value = '';
+      loadCoupons();
+    }).catch(function () { $('cerr').textContent = 'النت قطع'; });
+  });
+  if ($('clistbox')) $('clistbox').addEventListener('click', function (e) {
+    var s1 = e.target.closest('button[data-cstop]');
+    if (s1) { post({ action: 'cstop', token: TOKEN, code: s1.dataset.cstop, on: s1.dataset.on !== '1' }).then(loadCoupons); return; }
+    var s2 = e.target.closest('button[data-cdel]');
+    if (s2) {
+      ask('تحذف الكود ' + s2.dataset.cdel + '؟', 'حذف كوبون', function () {
+        post({ action: 'cdel', token: TOKEN, code: s2.dataset.cdel }).then(loadCoupons);
+      });
+    }
+  });
+
   /* ---------- التقارير: six reports over one range ---------- */
   var VIEW = 'orders', REP = null, REPKIND = 'day', REPSEC = 'sum', REPDAY = '';
   function repRange() {
@@ -934,7 +1002,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       var f = new Date(d + 'T00:00:00').getTime();
       return { from: f, to: f + 86400000, label: d };
     }
-    var fv = $('repfrom').value, tv = $('repto').value;
+    var fv = $('repfrom2').value, tv = $('repto').value;
     if (!fv || !tv) return null;
     var f2 = new Date(fv + 'T00:00:00').getTime();
     var t2 = new Date(tv + 'T00:00:00').getTime() + 86400000;
@@ -966,6 +1034,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '<div class="r"><span>قيمة الأصناف</span><span>' + (Number(s0.itemsTotal) || 0) + ' ج.م</span></div>' +
       '<div class="r"><span>التوصيل</span><span>' + (Number(s0.feesTotal) || 0) + ' ج.م</span></div>' +
       '<div class="r"><span>الإجمالي</span><span><b>' + (Number(s0.total) || 0) + ' ج.م</b></span></div>' +
+      '<div class="r"><span>خصومات الكوبونات</span><span>' + (Number(s0.discountsTotal) || 0) + ' ج.م</span></div>' +
       '<div class="r cx"><span>مرتجع</span><span>' + (Number(s0.returnsTotal) || 0) + ' ج.م</span></div>' +
       '<div class="r"><span>الصافي بعد المرتجع</span><span><b>' + (Number(s0.net) || 0) + ' ج.م</b></span></div>' +
       '</div>';
@@ -1009,6 +1078,15 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<span class="grow">' + esc(o.type) + ' · ' + esc(o.who || '') + ' · ' + esc(o.time) + '</span>' +
         '<span class="tot">' + (Number(o.total) || 0) + '</span></div>';
     });
+    var cps = REP.coupons || [];
+    if (cps.length) {
+      h += '</div><div class="clcard"><div class="clhead"><b>كوبونات</b><span>' + cps.length + ' كود</span>' +
+        '<span class="cltot">' + (Number(s0.discountsTotal) || 0) + ' ج.م</span></div>';
+      cps.forEach(function (c) {
+        h += '<div class="accrow"><span class="id">' + esc(c.code) + '</span><span class="grow">' + c.n + ' طلب</span>' +
+          '<span class="tot">−' + c.discount + '</span></div>';
+      });
+    }
     h += '</div><div class="clcard"><div class="clhead"><b>مرتجع</b><span>' + r.length + ' حركة</span>' +
       '<span class="cltot">' + (Number(s0.returnsTotal) || 0) + ' ج.م</span></div>';
     if (!r.length) h += '<div class="accrow">مفيش مرتجع</div>';
@@ -1052,6 +1130,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (REPSEC === 'hour') return (REP.hourly || []).map(function (x) { return [x.hour + ':00', x.n, x.t]; });
     if (REPSEC === 'canc') {
       var out = (REP.cancelled || []).map(function (o) { return ['ملغي ' + o.id, o.total, o.time]; });
+      (REP.coupons || []).forEach(function (c) { out.push(['كوبون ' + c.code, c.discount, c.n + ' طلب']); });
       (REP.returns || []).forEach(function (x) { out.push(['مرتجع ' + x.note, x.amount, x.time]); });
       return out;
     }
@@ -1064,11 +1143,13 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     var b = e.target.closest('button[data-k]'); if (!b) return;
     REPKIND = b.dataset.k;
     [].slice.call($('repkind').children).forEach(function (x) { x.classList.toggle('on', x === b); });
-    $('repto-wrap').style.display = REPKIND === 'range' ? '' : 'none';
-    $('repfrom').value = $('repfrom').value || clStr(new Date());
-    $('repto').value = $('repto').value || clStr(new Date());
-    if (REPKIND === 'day') { REPDAY = $('repfrom').value; loadRep(); }
-    else loadRep();
+    $('repdaybar').style.display = REPKIND === 'day' ? '' : 'none';
+    $('reprangebar').style.display = REPKIND === 'range' ? '' : 'none';
+    var today = clStr(new Date());
+    $('repfrom').value = REPDAY || today;
+    $('repfrom2').value = $('repfrom2').value || today;
+    $('repto').value = $('repto').value || today;
+    loadRep();
   });
   $('repsec').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-s]'); if (!b) return;
@@ -1076,7 +1157,14 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     [].slice.call($('repsec').children).forEach(function (x) { x.classList.toggle('on', x === b); });
     renderRep();
   });
-  $('repgo').addEventListener('click', function () { REPDAY = $('repfrom').value; loadRep(); });
+  $('repgo').addEventListener('click', function () { loadRep(); });
+  $('repfrom').addEventListener('change', function () { if ($('repfrom').value) { REPDAY = $('repfrom').value; loadRep(); } });
+  $('repprev').addEventListener('click', function () {
+    var d = new Date((REPDAY || clStr(new Date())) + 'T00:00:00'); d.setDate(d.getDate() - 1); REPDAY = clStr(d); $('repfrom').value = REPDAY; loadRep();
+  });
+  $('repnext').addEventListener('click', function () {
+    var d = new Date((REPDAY || clStr(new Date())) + 'T00:00:00'); d.setDate(d.getDate() + 1); REPDAY = clStr(d); $('repfrom').value = REPDAY; loadRep();
+  });
   $('repprint').addEventListener('click', function () {
     if (!REP) return;
     var h = '<div class="rc"><div class="nm">' + esc(repTitle()) + '</div><hr>' + $('repsum').innerHTML + '</div>';
@@ -1117,9 +1205,9 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('transview').style.display = (v === 'trans') ? '' : 'none';
     [].slice.call($('views').children).forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     if (v === 'clog') loadClog();
-    if (v === 'rep') { loadNames(); loadRep(); }
+    if (v === 'rep') { loadNames(); if (!$('repfrom').value) { REPDAY = clStr(new Date()); $('repfrom').value = REPDAY; } loadRep(); }
     if (v === 'treas') { loadTreas(); loadShop(); }
-    if (v === 'menu') loadPlaces().then(renderPlaces);
+    if (v === 'menu') { loadPlaces().then(renderPlaces); loadCoupons(); }
     if (v === 'trans') loadTrans();
   }
   $('views').addEventListener('click', function (e) {
@@ -1136,13 +1224,14 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   $('cxpw').addEventListener('keydown', function (e) { if (e.key === 'Enter') doCancel(); });
 
   /* ---------- till (cashier builds an order) ---------- */
-  var TILL = { items: [], type: 'dine', sec: '' };
+  var TILL = { items: [], type: 'dine', sec: '', coupon: '', disc: 0 };
   var SHIFT = null;
   function openTill() {
-    TILL = { items: [], type: 'dine', sec: ((MENU && MENU.sections && MENU.sections[0]) || {}).id || '' };
+    TILL = { items: [], type: 'dine', sec: ((MENU && MENU.sections && MENU.sections[0]) || {}).id || '', coupon: '', disc: 0 };
     $('till').classList.add('on');
     $('tsearch').value = '';
     $('tillerr').textContent = '';
+    try { $('tcpn').value = ''; $('tcpnmsg').textContent = ''; } catch (e) {}
     renderTill();
     setTimeout(function () { try { $('tsearch').focus(); } catch (e) {} }, 80);
   }
@@ -1187,7 +1276,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<span class="grow">' + esc(l.name) + ' ×' + l.qty + '</span><b>' + (l.qty * l.price) + '</b></div>';
     }).join('') : '<div class="tline" style="color:var(--muted)">—</div>';
     var fee = placeFee(($('tplace') || {}).value || '');
-    $('tilltotal').textContent = (total + fee) + ' ج.م';
+    $('tilltotal').textContent = (total + fee - (TILL.disc || 0)) + ' ج.م';
     var f = '';
     if (TILL.type === 'dine') f = '<input id="ttable" placeholder="رقم الترابيزة" inputmode="numeric">';
     else {
@@ -1201,7 +1290,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }
     $('tillfields').innerHTML = f;
     // the fee comes from the place select that was just built, so the total is right on the first render
-    $('tilltotal').textContent = (total + placeFee((($('tplace') || {}).value) || '')) + ' ج.م';
+    var fee2 = placeFee((($('tplace') || {}).value) || '');
+    var discLine = TILL.disc ? '<div class="tline" style="color:#EFD79B"><span class="grow">خصم ' + esc(TILL.coupon) + '</span><b>−' + TILL.disc + '</b></div>' : '';
+    $('tilllines').innerHTML += discLine;
+    $('tilltotal').textContent = (total + fee2 - (TILL.disc || 0)) + ' ج.م';
   }
   function placeFee(name) {
     if (!name) return 0;
@@ -1221,6 +1313,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     b.disabled = true;                       // one order per press, even on a slow line
     var body = { action: 'order', token: TOKEN, mode: TILL.type,
       items: TILL.items.map(function (l) { return { name: l.name, qty: l.qty, price: l.price }; }) };
+    if (TILL.coupon) body.coupon = TILL.coupon;
     if (TILL.type === 'dine') body.table = (($('ttable') || {}).value || '').trim();
     else {
       body.name = (($('tname') || {}).value || '').trim();
@@ -1300,6 +1393,25 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (e.key === 'Enter') { var f = $('tillitems').querySelector('.titem[data-n]'); if (f) tillAdd(f.dataset.n, f.dataset.p); }
   });
   $('tillok').addEventListener('click', tillConfirm);
+  $('tcpnok').addEventListener('click', function () {
+    var code = String($('tcpn').value || '').trim();
+    $('tcpnmsg').textContent = '';
+    if (!code) { TILL.coupon = ''; TILL.disc = 0; renderCart(); return; }
+    if (!TILL.items.length) { $('tcpnmsg').textContent = 'ضيف الأصناف الأول'; return; }
+    post({ action: 'ccheck', token: TOKEN, code: code, mode: TILL.type,
+      place: (($('tplace') || {}).value || ''),
+      items: TILL.items.map(function (l) { return { name: l.name, qty: l.qty }; }) }).then(function (r) {
+      if (!r || !r.ok) {
+        var m = { nocoupon: 'الكود مش موجود', stopped: 'الكود متوقف', expired: 'الكود انتهى', early: 'الكود لسه ما بدأش',
+          usedup: 'الكود خلص عدده', zero: 'الكود مش بيدّي خصم', item: 'في صنف مش معروف' };
+        $('tcpnmsg').textContent = (m[r && r.error] || 'الكود مش صالح');
+        TILL.coupon = ''; TILL.disc = 0; renderCart(); return;
+      }
+      TILL.coupon = r.code; TILL.disc = r.discount;
+      $('tcpnmsg').textContent = 'خصم ' + r.discount + ' ج.م';
+      renderCart();
+    }).catch(function () { $('tcpnmsg').textContent = 'النت قطع'; });
+  });
   $('shiftbtn').addEventListener('click', shiftTap);
 
   /* ---------- treasuries (admin) ---------- */
@@ -1704,7 +1816,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         html += '<div class="accrow' + (isCancelled(o.status) ? ' cx' : '') + '">' +
           '<span class="id">' + esc(o.id) + '</span>' +
           '<span class="badge ' + (TCLS[typeOf(o)] || '') + '">' + esc(typeOf(o)) + '</span>' +
-          '<span class="grow">' + esc(who) + ' · ' + esc(o.time) + ' · ' + esc(o.status || '') + '</span>' +
+          '<span class="grow">' + esc(who) + ' · ' + esc(o.time) + ' · ' + esc(o.status || '') + (o.coupon ? ' · خصم ' + esc(o.coupon) : '') + '</span>' +
           '<span class="tot">' + (Number(o.total) || 0) + '</span>' +
           (String(o.status || '') === 'سداد' && ISADMIN ?
             '<button data-ret="' + o.row + '" data-amt="' + (Number(o.total) || 0) + '" data-who="' + esc(k) + '">مرتجع</button>' : '') +
