@@ -331,6 +331,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <button data-s="cash">الكاشيرين</button>
         <button data-s="canc">الملغي والمرتجع</button>
         <button data-s="hour">بالساعة</button>
+        <button data-s="eng">هندسة المنيو</button>
       </div>
       <div id="repsum"></div>
       <div class="tacts" style="margin:10px 0 16px">
@@ -1366,6 +1367,34 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     });
     return h;
   }
+  function repEng() {
+    var it = REP.items || [], m = REP.menu || {};
+    if (!it.length) return '<div class="accrow">مفيش أصناف في الفترة دي</div>';
+    var h = '<div class="clcard"><div class="clhead"><b>هندسة المنيو</b><span>' + (m.count || it.length) + ' صنف · ' + (m.totalQty || 0) + ' قطعة</span>' +
+      '<span class="cltot">' + (m.slow || 0) + ' بطيء</span></div>';
+    it.forEach(function (x, i2) {
+      h += '<div class="accrow"><span class="id">' + (i2 + 1) + '</span>' +
+        '<span class="grow">' + esc(x.name) + (x.flag === 'بطيء' ? ' <span style="background:#3a1f1f;color:#F0A6A6;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:900">بطيء</span>' : '') + '</span>' +
+        '<span>' + x.qty + '×</span><span>' + x.value + ' ج.م</span><span class="tot">' + x.share + '%</span></div>';
+    });
+    h += '<div class="r" style="display:flex;justify-content:space-between;padding:8px 4px;color:var(--muted);font-weight:800;font-size:12px">' +
+      '<span>متوسط الكمية للصنف في الفترة: ' + (m.avgQty || 0) + '</span><span>' + (m.anyCost ? 'الهامش محسوب' : 'مفيش تكلفة مسجّلة') + '</span></div>';
+    h += '</div><div id="engedit"></div>';
+    return h;
+  }
+  function renderEngEdit() {
+    var box = $('engedit'); if (!box) return;
+    var it = REP.items || [];
+    var h = '<div class="clcard"><div class="clhead"><b>تكلفة الصنف</b><span>اكتب التكلفة واحفظ، والهامش يتحسب لوحده</span></div>';
+    it.forEach(function (x, i2) {
+      h += '<div class="accrow"><span class="grow">' + esc(x.name) + '</span>' +
+        '<input type="number" min="0" step="1" data-ci="' + i2 + '" value="' + (x.cost || '') + '" style="width:86px;padding:7px;border-radius:8px;border:1px solid var(--line);background:#0F0C07;color:#F6F1E6;text-align:center;font-family:inherit;font-weight:800">' +
+        '<button class="ghost" data-setcost="' + i2 + '">حفظ</button>' +
+        '<span style="color:var(--muted);font-size:12px;font-weight:800">' + (x.cost ? ('هامش ' + (x.price - x.cost) + ' · ' + (x.marginPct || 0) + '%') : '—') + '</span></div>';
+    });
+    h += '</div>';
+    box.innerHTML = h;
+  }
   function renderRep() {
     if (!REP) return;
     var h = '';
@@ -1373,15 +1402,20 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     else if (REPSEC === 'items') h = repItems();
     else if (REPSEC === 'cash') h = repCash();
     else if (REPSEC === 'canc') h = repCanc();
+    else if (REPSEC === 'eng') h = repEng();
     else h = repHour();
     $('repsum').innerHTML = h;
+    if (REPSEC === 'eng') renderEngEdit();
   }
   function repTitle() {
-    var m = { sum: 'تقرير الإجمالي', items: 'الأكثر مبيعًا', cash: 'مبيعات الكاشيرين', canc: 'الملغي والمرتجع', hour: 'المبيعات بالساعة' };
+    var m = { sum: 'تقرير الإجمالي', items: 'الأكثر مبيعًا', cash: 'مبيعات الكاشيرين', canc: 'الملغي والمرتجع', hour: 'المبيعات بالساعة', eng: 'هندسة المنيو' };
     return (m[REPSEC] || 'تقرير') + ' · ' + (REPKIND === 'day' ? 'يوم ' : 'فترة ') + (REP.label || '');
   }
   function repRows() {
     if (REPSEC === 'items') return (REP.items || []).map(function (x) { return [x.name, x.qty, x.value]; });
+    if (REPSEC === 'eng') return (REP.items || []).map(function (x) {
+      return [x.name, x.qty, x.value, x.share + '%', (x.cost || ''), (x.cost ? (x.price - x.cost) : ''), (x.marginPct == null ? '' : x.marginPct + '%'), x.flag];
+    });
     if (REPSEC === 'cash') return (REP.cashiers || []).map(function (c) { return [CLNAMES[c.user] || c.user, c.n, c.t]; });
     if (REPSEC === 'hour') return (REP.hourly || []).map(function (x) { return [x.hour + ':00', x.n, x.t]; });
     if (REPSEC === 'canc') {
@@ -1412,6 +1446,18 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     REPSEC = b.dataset.s;
     [].slice.call($('repsec').children).forEach(function (x) { x.classList.toggle('on', x === b); });
     renderRep();
+  });
+  $('repsum').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-setcost]'); if (!b) return;
+    var i2 = Number(b.getAttribute('data-setcost')) || 0;
+    var it = REP.items || []; var x = it[i2]; if (!x) return;
+    var inp = $('repsum').querySelector('input[data-ci="' + i2 + '"]');
+    var v = Number(inp && inp.value) || 0;
+    b.disabled = true;
+    post({ action: 'menucost', token: TOKEN, name: x.name, cost: v }).then(function (r) {
+      b.disabled = false;
+      if (r && r.ok) { say('اتحفظت التكلفة', 'هندسة المنيو'); loadRep(); } else say('مش قادر أحفظ التكلفة');
+    }).catch(function () { b.disabled = false; say('النت قطع'); });
   });
   $('repgo').addEventListener('click', function () { loadRep(); });
   $('repfrom').addEventListener('change', function () { if ($('repfrom').value) { REPDAY = $('repfrom').value; loadRep(); } });
