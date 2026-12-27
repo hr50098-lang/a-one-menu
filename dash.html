@@ -531,7 +531,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
           '<span class="status ' + (SCLS[s] || 's-new') + '">' + esc(s) + '</span></div>' +
         '<div class="acts">' +
           '<button data-st="استلام" data-row="' + o.row + '"' + (s === 'استلام' ? ' class="on"' : '') +
-            (s === 'سداد' || s === 'اتلغى' ? ' disabled' : '') + '>استلام</button>' +
+            (s !== 'جديد' ? ' disabled' : '') + '>استلام</button>' +
           '<button data-st="سداد" data-row="' + o.row + '"' + (s === 'سداد' ? ' class="on"' : '') +
             (s === 'سداد' || s === 'اتلغى' ? ' disabled' : '') + '>سداد</button>' +
           '<button data-print="' + o.row + '">طباعة</button>' +
@@ -1027,7 +1027,14 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }
     post(body).then(function (r) {
       b.disabled = false;
-      if (r && r.ok) { $('tillerr').textContent = ''; closeTill(); refresh(); }
+      if (r && r.ok) {
+        $('tillerr').textContent = ''; closeTill(); refresh();
+        // every new order rings, the cashier's own included: the bell is for whoever is not looking
+        if (r.id) { SEEN[r.id] = 1; try { localStorage.setItem(LS_SEEN, JSON.stringify(SEEN)); } catch (e) {} }
+        $('bantxt').textContent = 'طلب جديد وصل';
+        $('banner').classList.add('on');
+        startRing();
+      }
       else $('tillerr').textContent = 'مش قادر أرسل الأوردر';
     }).catch(function () { b.disabled = false; $('tillerr').textContent = 'النت قطع'; });
   }
