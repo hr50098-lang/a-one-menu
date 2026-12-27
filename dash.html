@@ -96,6 +96,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   color:var(--gold-l);border-radius:12px;padding:13px;font-weight:900;font-size:15px}
 /* print */
 #printarea{display:none}
+@page{ size:80mm auto; margin:0 }
 @media print{
   body{background:#fff;color:#000;padding:0}
   .wrap,header,.banner,.sheet,.gate{display:none !important}
@@ -109,6 +110,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   #printarea .rc hr{border:0;border-top:1px dashed #000;margin:6px 0}
   #printarea .rc .row{display:flex;justify-content:space-between;gap:8px}
   #printarea .rc .big{font-weight:900;font-size:1.2em}
+  #printarea.r80 .rc .tot{font-size:1.55em;font-weight:900;border-top:1px solid #000;border-bottom:1px solid #000;padding:4px 0;margin-top:4px}
   #printarea .rc .it{margin:2px 0}
   @page{margin:6mm}
 }
@@ -578,7 +580,6 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<div class="row"><span>الموبايل</span><b>' + esc(o.phone || '') + '</b></div>' +
         (o.type === 'دليفري' ? '<div class="row"><span>العنوان</span><b>' + esc(o.address || '') + '</b></div>' : '');
     return '<div class="rc">' +
-      '<img src="photos/logo.webp" alt="">' +
       '<div class="nm">' + esc(nm) + '</div>' +
       (hdr ? '<div class="sub">' + esc(hdr) + '</div>' : '') +
       '<hr>' +
@@ -586,12 +587,16 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '<div class="row"><span>' + esc(o.time) + '</span><span>' + (mode === 'a4' ? 'A4' : '80mm') + '</span></div>' +
       '<hr>' + who + '<hr>' + lines + '<hr>' +
       (Number(o.fee) > 0 ? '<div class="row"><span>توصيل' + (o.place ? ' · ' + esc(o.place) : '') + '</span><span>' + Number(o.fee) + ' ج.م</span></div>' : '') +
-      '<div class="row"><span class="big">الإجمالي</span><span class="big">' + (Number(o.total) || 0) + ' ج.م</span></div>' +
+      '<div class="row tot"><span class="big">الإجمالي</span><span class="big">' + (Number(o.total) || 0) + ' ج.م</span></div>' +
       (o.note ? '<hr><div>ملاحظات: ' + esc(o.note) + '</div>' : '') +
       '<hr><div class="sub">شكراً لطلبكم</div>' +
     '</div>';
   }
   function doPrint(o, mode) {
+    if (window.matchMedia && window.matchMedia('(max-width:640px)').matches) {
+      say('الطباعة من جهاز الكاشير.', 'طباعة');
+      return;
+    }
     var pa = $('printarea');
     pa.className = mode === 'a4' ? 'a4' : 'r80';
     pa.innerHTML = receiptHTML(o, mode);
