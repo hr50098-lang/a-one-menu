@@ -302,7 +302,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       .then(function (r) { return r.json(); });
   }
   function loadOrders() {
-    return post({ action: 'list', key: KEY }).then(function (res) {
+    return post({ action: 'list', key: KEY, token: TOKEN }).then(function (res) {
       if (!res || !res.ok) throw new Error(res && res.error === 'auth' ? 'auth' : 'bad');
       return res.orders || [];
     });
@@ -611,7 +611,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   function loadAcc() {
     var r = accRange(); if (!r) return;
     $('accsum').innerHTML = '<div class="big2"><div><div class="k">بيتحمّل…</div></div></div>';
-    post({ action: 'stats', key: KEY, from: r.from, to: r.to }).then(function (res) {
+    post({ action: 'stats', key: KEY, token: TOKEN, from: r.from, to: r.to }).then(function (res) {
       if (!res || !res.ok) { $('accsum').innerHTML = '<div class="accrow">مش قادر أجيب الحسابات</div>'; return; }
       ACC = res; renderAcc();
     }).catch(function () { $('accsum').innerHTML = '<div class="accrow">النت قطع</div>'; });
