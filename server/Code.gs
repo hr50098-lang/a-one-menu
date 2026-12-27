@@ -110,6 +110,7 @@ function doPost(e) {
     if (a === 'riderpay') return json_(riderPay_(d));
     if (a === 'cust') return json_(cust_(d));
     if (a === 'custlist') return json_(custList_(d));
+    if (a === 'custdel') return json_(custDel_(d));
     if (a === 'custadj') return json_(custAdj_(d));
     if (a === 'custrate') return json_(custRate_(d));
     if (a === 'ccdel') return json_(couponDel_(d));
@@ -1561,6 +1562,13 @@ function cust_(d) {
   mine.sort(function (a, b) { return b.ts - a.ts; });
   return { ok: true, customer: rec, rate: pointRate_(),
     recent: mine.slice(0, 8).map(function (o) { return { id: o.id, time: o.time, total: Number(o.total) || 0, type: normType_(o.type), status: o.status }; }) };
+}
+function custDel_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var rec = custFind_(d.phone);
+  if (!rec) return { ok: false, error: 'none' };
+  custs_().deleteRow(rec.row);
+  return { ok: true };
 }
 function custList_(d) {
   var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
