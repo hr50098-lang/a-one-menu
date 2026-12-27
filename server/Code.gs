@@ -93,6 +93,7 @@ function doPost(e) {
     if (a === 'transfer') return json_(transfer_(d));
     if (a === 'settle') return json_(settle_(d));
     if (a === 'settlepay') return json_(settlePay_(d));
+    if (a === 'report') return json_(report_(d));
     if (a === 'voucher') return json_(voucher_(d));
     if (a === 'reverse') return json_(reverse_(d));
     if (a === 'stats') return json_(stats_(d));
@@ -1342,6 +1343,81 @@ function settlePay_(d) {
   var ref = 'S' + Date.now();
   post_('transfer', cash.id, adm.id, amt, ref, 'ترحيل ' + String(cu.name || cu.user), w.name || w.user);
   return { ok: true, moved: amt, ref: ref, left: have - amt };
+}
+
+/* ---------- التقارير: one pass over the day, every figure reconciling ---------- */
+function report_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var from = Number(d.from || 0), to = Number(d.to || 0);
+  if (!from || !to) return { ok: false, error: 'range' };
+  var all = rows_().filter(function (o) { return o.ts >= from && o.ts < to; });
+  var live = all.filter(function (o) { return !isCancel_(o.status); });
+  var canc = all.filter(function (o) { return isCancel_(o.status); });
+  var prices = menuPrices_() || {};
+  var costs = {};
+  try { var cs = PropertiesService.getScriptProperties().getProperty('MENU_COSTS'); if (cs) costs = JSON.parse(cs); } catch (e) {}
+
+  var total = 0, byType = {}, byHour = {}, byCashier = {}, byItem = {};
+  for (var h = 0; h < 24; h++) byHour[h] = { n: 0, t: 0 };
+  live.forEach(function (o) {
+    var t = Number(o.total) || 0;
+    total += t;
+    var ty = normType_(o.type);
+    if (!byType[ty]) byType[ty] = { n: 0, t: 0 };
+    byType[ty].n++; byType[ty].t += t;
+    var hh = new Date(o.ts).getHours();
+    byHour[hh].n++; byHour[hh].t += t;
+    var ck = String(o.cashier || '');
+    if (!byCashier[ck]) byCashier[ck] = { user: ck, n: 0, t: 0 };
+    byCashier[ck].n++; byCashier[ck].t += t;
+    String(o.items || '').split('|').forEach(function (part) {
+      var m = part.match(/(\d+)\s*×\s*(.+?)\s*=\s*(\d+)/);
+      if (!m) return;
+      var nm = String(m[2]).trim(), q = Number(m[1]) || 0, v = Number(m[3]) || 0;
+      if (!byItem[nm]) byItem[nm] = { name: nm, qty: 0, value: 0 };
+      byItem[nm].qty += q; byItem[nm].value += v;
+    });
+  });
+  var cancTotal = 0; canc.forEach(function (o) { cancTotal += Number(o.total) || 0; });
+
+  // returns: the money movements, so the figure matches الترحيل and the cashier's till
+  var mv = movSheet_().getDataRange().getValues();
+  var rets = [], retTotal = 0;
+  for (var i = 1; i < mv.length; i++) {
+    if (String(mv[i][1]) !== 'refund') continue;
+    var mt = mv[i][0] ? new Date(mv[i][0]).getTime() : 0;
+    if (mt < from || mt >= to) continue;
+    var amt = Number(mv[i][4]) || 0;
+    retTotal += amt;
+    rets.push({ time: Utilities.formatDate(new Date(mt), 'Africa/Cairo', 'dd/MM HH:mm'), amount: amt, note: String(mv[i][6] || ''), by: String(mv[i][7] || '') });
+  }
+
+  var items = [];
+  Object.keys(byItem).forEach(function (k) {
+    var it = byItem[k];
+    var price = Number(prices[k]) || 0;
+    var cost = Number(costs[k]) || 0;
+    it.price = price;
+    it.cost = cost;
+    it.margin = cost ? (price - cost) : 0;
+    it.profit = cost ? ((price - cost) * it.qty) : 0;
+    items.push(it);
+  });
+  items.sort(function (a, b) { return b.value - a.value; });
+  var byQty = items.slice().sort(function (a, b) { return b.qty - a.qty; });
+
+  var cashiers = Object.keys(byCashier).map(function (k) { return byCashier[k]; })
+    .sort(function (a, b) { return b.t - a.t; });
+
+  var hourly = [];
+  for (var h2 = 0; h2 < 24; h2++) if (byHour[h2].n) hourly.push({ hour: h2, n: byHour[h2].n, t: byHour[h2].t });
+
+  return { ok: true, from: from, to: to,
+    summary: { count: live.length, total: total, byType: byType, cancelledCount: canc.length, cancelledTotal: cancTotal,
+      returnsTotal: retTotal, net: total - retTotal },
+    cashiers: cashiers, items: items, itemsByQty: byQty, hourly: hourly,
+    cancelled: canc.map(function (o) { return { id: o.id, time: o.time, type: normType_(o.type), total: Number(o.total) || 0, cashier: o.cashier || '', who: (o.name || '') }; }),
+    returns: rets };
 }
 
 function bridgeOk_(d) { return String(d.bk || '') === BRIDGE_KEY; }
