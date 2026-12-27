@@ -1,0 +1,35 @@
+{
+  "name": "a-one-till",
+  "productName": "A-ONE",
+  "version": "1.0.0",
+  "description": "A-ONE till and admin",
+  "main": "main.js",
+  "author": "A-ONE",
+  "license": "UNLICENSED",
+  "scripts": {
+    "prebuild": "node prebuild.js",
+    "start": "node prebuild.js && electron .",
+    "dist": "node prebuild.js && electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "31.3.1",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.aone.till",
+    "productName": "A-ONE",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "shell.html", "ui/**/*"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "A-ONE"
+    }
+  }
+}

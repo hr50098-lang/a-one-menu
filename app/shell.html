@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A-ONE</title>
+<style>
+  :root{--gold:#C8A24A;--gold2:#E7C877;--bg:#0d0a05;--ink:#F3E9D2}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:radial-gradient(1200px 700px at 50% -10%,#241a08 0%,var(--bg) 60%);color:var(--ink);font-family:"Cairo",system-ui,Segoe UI,Arial,sans-serif}
+  .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:40px}
+  .brand{display:flex;flex-direction:column;align-items:center;gap:14px}
+  .brand img{width:104px;height:104px;object-fit:contain;filter:drop-shadow(0 8px 24px rgba(200,162,74,.25))}
+  .brand h1{margin:0;font-size:30px;letter-spacing:.5px;color:var(--gold2)}
+  .cards{display:flex;gap:20px;flex-wrap:wrap;justify-content:center}
+  a.card{width:230px;padding:26px 20px;border:1px solid rgba(200,162,74,.45);border-radius:18px;background:linear-gradient(180deg,rgba(200,162,74,.10),rgba(200,162,74,.03));color:var(--ink);text-decoration:none;text-align:center;font-size:21px;font-weight:800;transition:.15s}
+  a.card:hover{transform:translateY(-3px);border-color:var(--gold);background:linear-gradient(180deg,rgba(200,162,74,.18),rgba(200,162,74,.06))}
+  a.card small{display:block;margin-top:8px;font-size:13px;font-weight:600;opacity:.65}
+  .foot{opacity:.5;font-size:12px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <img src="ui/photos/logo.webp" alt="">
+      <h1 id="pname">A-ONE</h1>
+    </div>
+    <div class="cards">
+      <a class="card" href="ui/dash.html">الكاشير<small>الطلبات والطباعة</small></a>
+      <a class="card" href="ui/dash.html">الإدارة<small>الحسابات والخزن والتقارير</small></a>
+      <a class="card" href="ui/edit.html">تعديل المنيو<small>الأسعار والصور</small></a>
+    </div>
+    <div class="foot" id="ver"></div>
+  </div>
+<script>
+  try {
+    fetch('ui/menu.json').then(r=>r.json()).then(m=>{ if(m&&m.name) document.getElementById('pname').textContent=m.name; }).catch(()=>{});
+  } catch(e) {}
+  document.getElementById('ver').textContent = 'A-ONE — نسخة العرض';
+</script>
+</body>
+</html>
