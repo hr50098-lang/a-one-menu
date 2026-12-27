@@ -205,8 +205,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 <div id="gate" class="gate" style="display:none">
   <img src="photos/logo.webp" alt="A-ONE">
   <h2>طلبات A-ONE</h2>
-  <div class="chips" id="whochips"></div>
-  <p id="gatehint">اختار اسمك من فوق.</p>
+  <input id="user" placeholder="اليوزر" autocomplete="username" inputmode="text" style="margin-top:14px">
   <input id="key" type="password" placeholder="الباسورد" autocomplete="current-password">
   <button id="gatebtn">دخول</button>
   <div class="err" id="gateerr"></div>
@@ -518,12 +517,13 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 
   function tryLogin() {
     ac();
-    if (!PICK) { $('gateerr').textContent = 'اختار اسمك الأول.'; return; }
-    var pw = $('key').value.trim();
+    var u = ($('user').value || '').trim();
+    var pw = ($('key').value || '').trim();
+    if (!u) { $('gateerr').textContent = 'اكتب اليوزر.'; return; }
     if (!pw) { $('gateerr').textContent = 'اكتب الباسورد.'; return; }
-    if (PICK === 'admin') { KEY = pw; }        // the admin's password is the dashboard key
-    loginAs(PICK, pw).then(function (ok) {
-      if (ok && PICK === 'admin') { try { localStorage.setItem(LS_KEY, pw); } catch (e) {} }
+    if (u.toLowerCase() === 'admin') KEY = pw;   // the admin signs in with the dashboard key
+    loginAs(u.toLowerCase() === 'admin' ? 'admin' : u, pw).then(function (ok) {
+      if (ok && u.toLowerCase() === 'admin') { try { localStorage.setItem(LS_KEY, pw); } catch (e) {} }
     });
   }
   $('gatebtn').addEventListener('click', tryLogin);
@@ -533,7 +533,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     TOKEN = ''; ME = null; PICK = '';
     try { localStorage.removeItem(LS_TOKEN); localStorage.removeItem('aone_me'); } catch (e) {}
     $('who').textContent = '';
-    showGate(''); loadNames();
+    showGate('');
   });
   $('soundbtn').addEventListener('click', function () {
     SOUND = !SOUND;
@@ -614,23 +614,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         $('banner').classList.add('on'); startRing(); }
     }).catch(function () { showApp(); });
   }
-  function loadNames() {
-    post({ action: 'names' }).then(function (r) {
-      var box = $('whochips');
-      if (!r || !r.ok) return;
-      box.innerHTML = (r.cashiers || []).map(function (c) {
-        return '<button data-u="' + esc(c.user) + '">' + esc(c.name || c.user) + '</button>';
-      }).join('') + '<button data-u="admin">المدير</button>';
-      [].slice.call(box.children).forEach(function (b) {
-        b.onclick = function () {
-          PICK = b.dataset.u;
-          [].slice.call(box.children).forEach(function (x) { x.classList.toggle('on', x === b); });
-          $('gatehint').textContent = PICK === 'admin' ? 'اكتب مفتاح اللوحة.' : 'اكتب باسورد ' + b.textContent + '.';
-          $('key').value = ''; $('key').focus();
-        };
-      });
-    }).catch(function () {});
-  }
+
   /* ---------- cancel with password ---------- */
   var CXROW = null;
   function openCancel(row) {
@@ -893,7 +877,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     // older devices kept the dashboard key: sign the admin in with it, silently
     loginAs('admin', KEY).catch(function () { bootLogin(); });
   } else { bootLogin(); }
-  function bootLogin() { showGate(''); loadNames(); }
+  function bootLogin() { showGate(''); }
 })();
 </script>
 </body>
