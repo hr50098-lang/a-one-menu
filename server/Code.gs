@@ -103,6 +103,11 @@ function doPost(e) {
     if (a === 'tcount') return json_(tcount_(d));
     if (a === 'tmove') return json_(tmove_(d));
     if (a === 'tmerge') return json_(tmerge_(d));
+    if (a === 'rlist') return json_(rlist_(d));
+    if (a === 'radd') return json_(radd_(d));
+    if (a === 'rstop') return json_(rstop_(d));
+    if (a === 'rdel') return json_(rdel_(d));
+    if (a === 'riderpay') return json_(riderPay_(d));
     if (a === 'ccdel') return json_(couponDel_(d));
     if (a === 'fixtreas') return json_(fixTreas_(d));
     if (a === 'voucher') return json_(voucher_(d));
@@ -235,6 +240,11 @@ function addOrder_(d) {
       var pp = placeByName_(d.place);
       if (pp) { place = pp.place; fee = pp.fee; }
     }
+    var rider = '';
+    if (d.mode === 'delivery' && d.rider) {
+      rider = String(d.rider).trim();
+      if (!riderExists_(rider)) return { ok: false, error: 'rider' };
+    }
     var pr = priceItems_(d.items);
   if (!pr.ok) return pr;
   var cpn = '', cdisc = 0;
@@ -254,6 +264,7 @@ function addOrder_(d) {
     sh.getRange(row, 2).setNumberFormat('@');
     if (cashier) sh.getRange(row, 14).setValue(cashier);
     if (place || fee) { sh.getRange(row, 15).setValue(place); sh.getRange(row, 16).setValue(fee); }
+    if (rider) sh.getRange(row, 21).setNumberFormat('@').setValue(rider);
     if (cpn) {
       sh.getRange(row, 18, 1, 2).setNumberFormat('@').setValues([[cpn, String(cdisc)]]);
       var cs = coupons_();
@@ -279,7 +290,7 @@ function rows_() {
       id: r[1], type: normType_(r[2]), table: r[3], name: r[4], phone: r[5], address: r[6],
       items: r[7], total: r[8], note: r[9], status: normStatus_(r[10]), cancelledAt: r[12] || '', cashier: r[13] || '',
       place: r[14] || '', fee: Number(r[15]) || 0, refunds: r[16] || '',
-      coupon: r[17] || '', discount: Number(r[18]) || 0 });
+      coupon: r[17] || '', discount: Number(r[18]) || 0, rider: r[20] || '', riderPaid: r[21] || '' });
   }
   return out;
 }
@@ -347,6 +358,9 @@ function setStatus_(d) {
     if (!myStart || !rowTs || rowTs < myStart) return { ok: false, error: 'own' };
   }
   if (rowTs && inClosed_(rowTs) && !d.reopen) return { ok: false, error: 'locked' };
+  if (status === 'استلام' && normType_(sh.getRange(row, 3).getValue()) === 'دليفري') {
+    if (!String(sh.getRange(row, 21).getValue() || '').trim()) return { ok: false, error: 'norider' };
+  }
   var stamp = '';
   if (isCancel_(status)) {
     var pw = cancelPw_();
@@ -675,15 +689,18 @@ function sumFor_(user, from, to) {
     if (isCancel_(o.status)) canc.push(o); else live.push(o);
   });
   var byType = { 'صالة': { n: 0, t: 0 }, 'تيك أواي': { n: 0, t: 0 }, 'دليفري': { n: 0, t: 0 } };
-  var total = 0;
+  var total = 0, riderTotal = 0;
   live.forEach(function (o) {
     var t = Number(o.total) || 0; total += t;
+    // a delivery order that went out with a rider is his cash, not the till's
+    if (normType_(o.type) === 'دليفري' && String(o.rider || '').trim()) riderTotal += t;
     var k = normType_(o.type);
     if (!byType[k]) byType[k] = { n: 0, t: 0 };
     byType[k].n++; byType[k].t += t;
   });
   var ct = 0; canc.forEach(function (o) { ct += Number(o.total) || 0; });
-  return { count: live.length, total: total, byType: byType, cancelledCount: canc.length, cancelledTotal: ct };
+  return { count: live.length, total: total, riderTotal: riderTotal, tillTotal: total - riderTotal,
+    byType: byType, cancelledCount: canc.length, cancelledTotal: ct };
 }
 function shiftInfo_(d) {
   var w = who_(d.token); if (!w) return { ok: false, error: 'auth' };
@@ -718,7 +735,7 @@ function closeShift_(d) {
   try {
     var cash = treasuryFor_(target, target, 'cashier');
     var adm = adminTreasury_();
-    post_('close_credit', '', cash.id, s.total, id, 'ترحيل شيفت ' + id, w.name || w.user);
+    post_('close_credit', '', cash.id, s.tillTotal, id, 'ترحيل شيفت ' + id + (s.riderTotal ? ' · مع الرُكّاب ' + s.riderTotal : ''), w.name || w.user);
     var bal = balances_();
     var move = (bal[cash.id] ? bal[cash.id].amount : 0);
     if (move > 0) post_('transfer', cash.id, adm.id, move, id, 'تحويل ترحيل ' + id, w.name || w.user);
@@ -1351,13 +1368,29 @@ function settle_(d) {
       cls.push({ id: tid, total: Number(cv[i2][5]) || 0, vouchers: vsum, net: (Number(cv[i2][5]) || 0) - vsum,
         status: String(cv[i2][14] || ''), moved: moved, done: done });
     }
+    var riderHeld = 0;
+    orders.forEach(function (o) {
+      if (String(o.cashier || '').toLowerCase() !== u.user.toLowerCase()) return;
+      if (isCancel_(o.status)) return;
+      if (normType_(o.type) !== 'دليفري') return;
+      if (!String(o.rider || '').trim()) return;
+      if (String(o.riderPaid || '')) return;
+      riderHeld += Number(o.total) || 0;
+    });
     var cash = treasuryFor_(u.user, u.user, 'cashier');
     var till = bal[cash.id] ? bal[cash.id].amount : 0;
     out.push({ user: u.user, name: u.name, count: cnt, paid: paid, dayTotal: dayTotal, cancelled: canc,
-      closes: cls, transferred: transferred, till: till, diff: dayTotal - transferred });
+      riderHeld: riderHeld, tillExpected: dayTotal - riderHeld,
+      closes: cls, transferred: transferred, till: till, diff: (dayTotal - riderHeld) - transferred });
   });
   var a = adminTreasury_();
-  return { ok: true, from: from, to: to, cashiers: out, admin: bal[a.id] ? bal[a.id].amount : 0 };
+  var rc = riderCash_(from, to, false), riders = [];
+  Object.keys(rc).forEach(function (k) { riders.push(rc[k]); });
+  riders.sort(function (x, y) { return y.total - x.total; });
+  var rcAll = riderCash_(from, to, true), ridersAll = [];
+  Object.keys(rcAll).forEach(function (k) { ridersAll.push(rcAll[k]); });
+  return { ok: true, from: from, to: to, cashiers: out, riders: riders, ridersAll: ridersAll,
+    admin: bal[a.id] ? bal[a.id].amount : 0 };
 }
 function settlePay_(d) {
   var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
@@ -1420,6 +1453,107 @@ function fixTreas_(d) {
   var v3 = sh.getDataRange().getValues();
   return { ok: true, apply: true, adminId: adminId, selfMoves: selfMoves, before: before,
     after: v3.slice(1).map(function (r) { return [String(r[0]), String(r[1]), String(r[2]), String(r[3])]; }) };
+}
+
+/* ---------- الرُكّاب: a delivery order carries the rider who took it, and his cash is not the till's ---------- */
+var RIDERS_SHEET = 'riders';
+function riders_() { return sheetNamed_(RIDERS_SHEET, ['name', 'phone', 'active', 'created']); }
+function riderList_(all) {
+  var v = riders_().getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) {
+    if (!String(v[i][0] || '').trim()) continue;
+    var active = String(v[i][2]) !== 'x';
+    if (!active && !all) continue;
+    out.push({ name: String(v[i][0]), phone: String(v[i][1] || ''), active: active });
+  }
+  return out;
+}
+function riderExists_(name) {
+  var want = String(name || '').trim();
+  if (!want) return false;
+  var v = riders_().getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]).trim() === want && String(v[i][2]) !== 'x') return true;
+  }
+  return false;
+}
+function rlist_(d) {
+  var w = who_(d.token);
+  if (!w) return { ok: false, error: 'auth' };
+  return { ok: true, riders: riderList_(w.role === 'admin') };
+}
+function radd_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var name = String(d.name || '').trim();
+  if (name.length < 2) return { ok: false, error: 'name' };
+  var sh = riders_(), v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) if (String(v[i][0]).trim() === name) return { ok: false, error: 'dup' };
+  sh.appendRow([name, String(d.phone || ''), 'on', new Date()]);
+  sh.getRange(sh.getLastRow(), 1, 1, 2).setNumberFormat('@');
+  return { ok: true, name: name };
+}
+function rstop_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var sh = riders_(), v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]).trim() !== String(d.name || '').trim()) continue;
+    sh.getRange(i + 1, 3).setValue(d.on === false || d.on === 'false' ? 'x' : 'on');
+    return { ok: true };
+  }
+  return { ok: false, error: 'none' };
+}
+function rdel_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var name = String(d.name || '').trim();
+  var has = false;
+  rows_().forEach(function (o) { if (String(o.rider || '') === name) has = true; });
+  if (has) return { ok: false, error: 'has' };
+  var sh = riders_(), v = sh.getDataRange().getValues();
+  for (var i = v.length - 1; i >= 1; i--) if (String(v[i][0]).trim() === name) sh.deleteRow(i + 1);
+  return { ok: true };
+}
+/* the rider's cash for a range: delivery orders that are paid, not cancelled, and not yet handed over */
+function riderCash_(from, to, includeHanded) {
+  var out = {};
+  rows_().forEach(function (o) {
+    if (normType_(o.type) !== 'دليفري') return;
+    if (o.ts < from || o.ts >= to) return;
+    if (isCancel_(o.status)) return;
+    if (String(o.status || '') !== 'سداد') return;
+    var nm = String(o.rider || '').trim();
+    if (!nm) return;
+    if (!includeHanded && o.riderPaid) return;
+    if (!out[nm]) out[nm] = { rider: nm, count: 0, total: 0 };
+    out[nm].count++;
+    out[nm].total += Number(o.total) || 0;
+  });
+  return out;
+}
+function riderPay_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var name = String(d.rider || '').trim();
+  if (!name) return { ok: false, error: 'rider' };
+  var from = Number(d.from || 0), to = Number(d.to || 0);
+  if (!from || !to) return { ok: false, error: 'range' };
+  var sh = sh_(), v = sh.getDataRange().getValues();
+  var sum = 0, ids = [];
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][11]) === 'x') continue;
+    if (normType_(v[i][2]) !== 'دليفري') continue;
+    var ts = v[i][0] instanceof Date ? v[i][0].getTime() : new Date(String(v[i][0])).getTime();
+    if (ts < from || ts >= to) continue;
+    if (normStatus_(v[i][10]) !== 'سداد') continue;
+    if (String(v[i][20] || '').trim() !== name) continue;
+    if (String(v[i][21] || '')) continue;
+    var amt = Number(v[i][8]) || 0;
+    sum += amt; ids.push(i + 1);
+  }
+  if (!ids.length) return { ok: false, error: 'none' };
+  var adm = adminTreasury_();
+  var stamp = Utilities.formatDate(new Date(), 'Africa/Cairo', 'dd/MM HH:mm');
+  post_('rider_pay', '', adm.id, sum, 'RP' + stamp.replace(/[^0-9]/g, ''), 'تحصيل من الراكب ' + name, w.name || w.user);
+  ids.forEach(function (r) { sh.getRange(r, 22).setValue(new Date()); });
+  return { ok: true, rider: name, amount: sum, orders: ids.length };
 }
 
 /* ---------- خريطة الترابيزات: the table number already on the order is the truth ---------- */
