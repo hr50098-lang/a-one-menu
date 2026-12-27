@@ -306,6 +306,37 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       <div id="clbody"></div>
     </div>
     <div id="accview" style="display:none">
+      <div class="accbtns" id="repkind">
+        <button data-k="day" class="on">تقرير يوم</button>
+        <button data-k="range">تقرير فترة</button>
+      </div>
+      <div id="reprange">
+        <input type="date" id="repfrom">
+        <span id="repto-wrap"><input type="date" id="repto"></span>
+        <button id="repgo">اعرض</button>
+      </div>
+      <div class="accbtns" id="repsec">
+        <button data-s="sum" class="on">الإجمالي</button>
+        <button data-s="items">الأصناف</button>
+        <button data-s="cash">الكاشيرين</button>
+        <button data-s="canc">الملغي والمرتجع</button>
+        <button data-s="hour">بالساعة</button>
+      </div>
+      <div id="repsum"></div>
+      <div class="tacts" style="margin:10px 0 16px">
+        <button id="repprint">طباعة</button>
+        <button id="repexport">تصدير</button>
+      </div>
+    </div>
+    <div id="clogview" style="display:none">
+      <div class="daybar">
+        <button id="clprev">‹ السابق</button>
+        <input type="date" id="clday">
+        <button id="clnext">التالي ›</button>
+      </div>
+      <div id="clbody"></div>
+    </div>
+    <div id="accview" style="display:none">
       <div class="accbtns" id="accbtns">
         <button data-p="today" class="on">اليوم</button>
         <button data-p="yday">أمس</button>
@@ -633,6 +664,18 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '<hr><div class="sub">شكراً لطلبكم</div>' +
     '</div>';
   }
+  function doPrintHtml(html) {
+    var pa = $('printarea');
+    pa.className = 'a4';
+    pa.innerHTML = html;
+    setTimeout(function () { window.print(); }, 120);
+  }
+  function loadNames() {
+    if (Object.keys(CLNAMES).length) return Promise.resolve();
+    return post({ action: 'names', token: TOKEN }).then(function (r) {
+      if (r && r.ok && r.cashiers) r.cashiers.forEach(function (c) { CLNAMES[String(c.user)] = c.name; });
+    }).catch(function () {});
+  }
   function doPrint(o, mode) {
     if (window.matchMedia && window.matchMedia('(max-width:640px)').matches) {
       say('الطباعة من جهاز الكاشير.', 'طباعة');
@@ -883,55 +926,176 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }).catch(function () { $('cxok').disabled = false; $('cxerr').textContent = 'النت قطع.'; });
   }
 
-  /* ---------- accounts ---------- */
-  var VIEW = 'orders', ACCPER = 'today', ACC = null;
-
-  function startOfDay(d) { var x = new Date(d); x.setHours(0,0,0,0); return x; }
-  function accRange() {
-    var now = new Date(), from, to;
-    if (ACCPER === 'today') { from = startOfDay(now); to = new Date(from); to.setDate(to.getDate()+1); }
-    else if (ACCPER === 'yday') { from = startOfDay(now); from.setDate(from.getDate()-1); to = new Date(from); to.setDate(to.getDate()+1); }
-    else if (ACCPER === 'week') { from = startOfDay(now); from.setDate(from.getDate()-6); to = new Date(startOfDay(now)); to.setDate(to.getDate()+1); }
-    else if (ACCPER === 'month') { from = startOfDay(now); from.setDate(1); to = new Date(from); to.setMonth(to.getMonth()+1); }
-    else {
-      var f = $('dfrom').value, t = $('dto').value;
-      if (!f || !t) return null;
-      from = new Date(f + 'T00:00:00'); to = new Date(t + 'T00:00:00'); to.setDate(to.getDate()+1);
+  /* ---------- التقارير: six reports over one range ---------- */
+  var VIEW = 'orders', REP = null, REPKIND = 'day', REPSEC = 'sum', REPDAY = '';
+  function repRange() {
+    if (REPKIND === 'day') {
+      var d = REPDAY || clStr(new Date());
+      var f = new Date(d + 'T00:00:00').getTime();
+      return { from: f, to: f + 86400000, label: d };
     }
-    return { from: from.getTime(), to: to.getTime() };
+    var fv = $('repfrom').value, tv = $('repto').value;
+    if (!fv || !tv) return null;
+    var f2 = new Date(fv + 'T00:00:00').getTime();
+    var t2 = new Date(tv + 'T00:00:00').getTime() + 86400000;
+    if (t2 <= f2) return null;
+    return { from: f2, to: t2, label: fv + ' → ' + tv };
   }
-  function loadAcc() {
-    var r = accRange(); if (!r) return;
-    $('accsum').innerHTML = '<div class="big2"><div><div class="k">بيتحمّل…</div></div></div>';
-    post({ action: 'stats', key: KEY, token: TOKEN, from: r.from, to: r.to }).then(function (res) {
-      if (!res || !res.ok) { $('accsum').innerHTML = '<div class="accrow">مش قادر أجيب الحسابات</div>'; return; }
-      ACC = res; renderAcc();
-    }).catch(function () { $('accsum').innerHTML = '<div class="accrow">النت قطع</div>'; });
+  function loadRep() {
+    var r = repRange();
+    if (!r) { $('repsum').innerHTML = '<div class="accrow">اختار التاريخ</div>'; return; }
+    $('repsum').innerHTML = '<div class="accrow">بيتحمّل…</div>';
+    post({ action: 'report', token: TOKEN, from: r.from, to: r.to }).then(function (res) {
+      if (!res || !res.ok) { $('repsum').innerHTML = '<div class="accrow">مش قادر أجيب التقرير</div>'; return; }
+      REP = res; REP.label = r.label; renderRep();
+    }).catch(function () { $('repsum').innerHTML = '<div class="accrow">النت قطع</div>'; });
   }
-  function renderAcc() {
-    if (!ACC) return;
-    var b = ACC.byType || {};
+  function repHead() {
+    var s0 = REP.summary || {};
+    return '<div class="big2"><div><div class="k">عدد الطلبات</div><div class="v">' + (s0.count || 0) + '</div></div>' +
+      '<div><div class="k">الإجمالي</div><div class="v">' + (Number(s0.total) || 0) + ' ج.م</div></div></div>';
+  }
+  function repSum() {
+    var s0 = REP.summary || {}, b = s0.byType || {};
     var g = function (k) { return b[k] || { n: 0, t: 0 }; };
-    $('accsum').innerHTML =
-      '<div class="big2"><div><div class="k">عدد الطلبات</div><div class="v">' + ACC.count + '</div></div>' +
-      '<div><div class="k">الإجمالي</div><div class="v">' + ACC.total + ' ج.م</div></div></div>' +
-      '<div class="spl">' +
-        '<div class="r"><span>صالة</span><span>' + g('صالة').n + ' طلب · ' + g('صالة').t + ' ج.م</span></div>' +
-        '<div class="r"><span>تيك أواي</span><span>' + (g('تيك أواي').n || g('استلام').n) + ' طلب · ' + (g('تيك أواي').t || g('استلام').t) + ' ج.م</span></div>' +
-        '<div class="r"><span>دليفري</span><span>' + g('دليفري').n + ' طلب · ' + g('دليفري').t + ' ج.م</span></div>' +
-        '<div class="r cx"><span>ملغي (مش داخل في الإجمالي)</span><span>' + ACC.cancelledCount + ' طلب · ' + ACC.cancelledTotal + ' ج.م</span></div>' +
+    var h = repHead();
+    h += '<div class="spl">' +
+      '<div class="r"><span>صالة</span><span>' + g('صالة').n + ' طلب · ' + g('صالة').t + ' ج.م</span></div>' +
+      '<div class="r"><span>تيك أواي</span><span>' + g('تيك أواي').n + ' طلب · ' + g('تيك أواي').t + ' ج.م</span></div>' +
+      '<div class="r"><span>دليفري</span><span>' + g('دليفري').n + ' طلب · ' + g('دليفري').t + ' ج.م</span></div>' +
+      '<div class="r"><span>قيمة الأصناف</span><span>' + (Number(s0.itemsTotal) || 0) + ' ج.م</span></div>' +
+      '<div class="r"><span>التوصيل</span><span>' + (Number(s0.feesTotal) || 0) + ' ج.م</span></div>' +
+      '<div class="r"><span>الإجمالي</span><span><b>' + (Number(s0.total) || 0) + ' ج.م</b></span></div>' +
+      '<div class="r cx"><span>مرتجع</span><span>' + (Number(s0.returnsTotal) || 0) + ' ج.م</span></div>' +
+      '<div class="r"><span>الصافي بعد المرتجع</span><span><b>' + (Number(s0.net) || 0) + ' ج.م</b></span></div>' +
       '</div>';
-    var rows = (ACC.orders || []).slice().reverse();
-    $('acclist').innerHTML = rows.length ? rows.map(function (o) {
-      var who = o.type === 'صالة' ? ('ترابيزة ' + (o.table || '؟')) : ((o.name || '') + ' · ' + (o.phone || ''));
-      return '<div class="accrow' + (o.status === 'اتلغى' ? ' cx' : '') + '">' +
-        '<span class="id">' + esc(o.id) + '</span>' +
-        '<span class="badge ' + (TCLS[typeOf(o)] || '') + '">' + esc(typeOf(o)) + '</span>' +
-        '<span class="grow">' + esc(who) + ' · ' + esc(o.time) + ' · ' + esc(o.status || '') + '</span>' +
-        '<span class="tot">' + (Number(o.total) || 0) + ' ج.م</span>' +
-        '<button data-print="' + o.row + '">طباعة</button></div>';
-    }).join('') : '<div class="accrow">مفيش طلبات في الفترة دي</div>';
+    return h;
   }
+  function repItems() {
+    var it = REP.items || [], byQ = REP.itemsByQty || [];
+    if (!it.length) return '<div class="accrow">مفيش أصناف في الفترة دي</div>';
+    var h = '<div class="clcard"><div class="clhead"><b>الأكثر مبيعًا بالقيمة</b></div>';
+    it.forEach(function (x, i) {
+      h += '<div class="accrow"><span class="id">' + (i + 1) + '</span>' +
+        '<span class="grow">' + esc(x.name) + '</span>' +
+        '<span>' + x.qty + '×</span><span class="tot">' + x.value + ' ج.م</span></div>';
+    });
+    h += '</div><div class="clcard"><div class="clhead"><b>الأكثر مبيعًا بالكمية</b></div>';
+    byQ.slice(0, 15).forEach(function (x, i) {
+      h += '<div class="accrow"><span class="id">' + (i + 1) + '</span>' +
+        '<span class="grow">' + esc(x.name) + '</span>' +
+        '<span class="tot">' + x.qty + '×</span><span>' + x.value + ' ج.م</span></div>';
+    });
+    h += '</div>';
+    return h;
+  }
+  function repCash() {
+    var cs = REP.cashiers || [];
+    if (!cs.length) return '<div class="accrow">مفيش مبيعات في الفترة دي</div>';
+    var h = '';
+    cs.forEach(function (c) {
+      h += '<div class="accrow"><span class="id">' + esc(CLNAMES[c.user] || c.user || 'بدون') + '</span>' +
+        '<span class="grow">' + c.n + ' طلب</span><span class="tot">' + c.t + ' ج.م</span></div>';
+    });
+    return h;
+  }
+  function repCanc() {
+    var s0 = REP.summary || {}, c = REP.cancelled || [], r = REP.returns || [];
+    var h = '<div class="clcard"><div class="clhead"><b>ملغي</b><span>' + (s0.cancelledCount || 0) + ' طلب</span>' +
+      '<span class="cltot">' + (Number(s0.cancelledTotal) || 0) + ' ج.م</span></div>';
+    if (!c.length) h += '<div class="accrow">مفيش ملغي</div>';
+    c.forEach(function (o) {
+      h += '<div class="accrow"><span class="id">' + esc(o.id) + '</span>' +
+        '<span class="grow">' + esc(o.type) + ' · ' + esc(o.who || '') + ' · ' + esc(o.time) + '</span>' +
+        '<span class="tot">' + (Number(o.total) || 0) + '</span></div>';
+    });
+    h += '</div><div class="clcard"><div class="clhead"><b>مرتجع</b><span>' + r.length + ' حركة</span>' +
+      '<span class="cltot">' + (Number(s0.returnsTotal) || 0) + ' ج.م</span></div>';
+    if (!r.length) h += '<div class="accrow">مفيش مرتجع</div>';
+    r.forEach(function (x) {
+      h += '<div class="accrow"><span class="grow">' + esc(x.note) + ' · ' + esc(x.time) + ' · ' + esc(x.by) + '</span>' +
+        '<span class="tot">' + x.amount + '</span></div>';
+    });
+    h += '</div>';
+    return h;
+  }
+  function repHour() {
+    var hh = REP.hourly || [];
+    if (!hh.length) return '<div class="accrow">مفيش مبيعات في الفترة دي</div>';
+    var mx = 0; hh.forEach(function (x) { if (x.t > mx) mx = x.t; });
+    var h = '';
+    hh.forEach(function (x) {
+      var w = mx ? Math.round((x.t / mx) * 100) : 0;
+      h += '<div class="accrow"><span class="id">' + x.hour + ':00</span>' +
+        '<span class="grow"><span style="display:block;height:8px;border-radius:5px;background:linear-gradient(90deg,#EFD79B,#C8A24A);width:' + w + '%"></span></span>' +
+        '<span>' + x.n + ' طلب</span><span class="tot">' + x.t + ' ج.م</span></div>';
+    });
+    return h;
+  }
+  function renderRep() {
+    if (!REP) return;
+    var h = '';
+    if (REPSEC === 'sum') h = repSum();
+    else if (REPSEC === 'items') h = repItems();
+    else if (REPSEC === 'cash') h = repCash();
+    else if (REPSEC === 'canc') h = repCanc();
+    else h = repHour();
+    $('repsum').innerHTML = h;
+  }
+  function repTitle() {
+    var m = { sum: 'تقرير الإجمالي', items: 'الأكثر مبيعًا', cash: 'مبيعات الكاشيرين', canc: 'الملغي والمرتجع', hour: 'المبيعات بالساعة' };
+    return (m[REPSEC] || 'تقرير') + ' · ' + (REPKIND === 'day' ? 'يوم ' : 'فترة ') + (REP.label || '');
+  }
+  function repRows() {
+    if (REPSEC === 'items') return (REP.items || []).map(function (x) { return [x.name, x.qty, x.value]; });
+    if (REPSEC === 'cash') return (REP.cashiers || []).map(function (c) { return [CLNAMES[c.user] || c.user, c.n, c.t]; });
+    if (REPSEC === 'hour') return (REP.hourly || []).map(function (x) { return [x.hour + ':00', x.n, x.t]; });
+    if (REPSEC === 'canc') {
+      var out = (REP.cancelled || []).map(function (o) { return ['ملغي ' + o.id, o.total, o.time]; });
+      (REP.returns || []).forEach(function (x) { out.push(['مرتجع ' + x.note, x.amount, x.time]); });
+      return out;
+    }
+    var s0 = REP.summary || {};
+    return [['عدد الطلبات', s0.count, ''], ['قيمة الأصناف', s0.itemsTotal, ''], ['التوصيل', s0.feesTotal, ''],
+      ['الإجمالي', s0.total, ''], ['مرتجع', s0.returnsTotal, ''], ['الصافي', s0.net, ''],
+      ['ملغي (عدد)', s0.cancelledCount, ''], ['ملغي (قيمة)', s0.cancelledTotal, '']];
+  }
+  $('repkind').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-k]'); if (!b) return;
+    REPKIND = b.dataset.k;
+    [].slice.call($('repkind').children).forEach(function (x) { x.classList.toggle('on', x === b); });
+    $('repto-wrap').style.display = REPKIND === 'range' ? '' : 'none';
+    $('repfrom').value = $('repfrom').value || clStr(new Date());
+    $('repto').value = $('repto').value || clStr(new Date());
+    if (REPKIND === 'day') { REPDAY = $('repfrom').value; loadRep(); }
+    else loadRep();
+  });
+  $('repsec').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-s]'); if (!b) return;
+    REPSEC = b.dataset.s;
+    [].slice.call($('repsec').children).forEach(function (x) { x.classList.toggle('on', x === b); });
+    renderRep();
+  });
+  $('repgo').addEventListener('click', function () { REPDAY = $('repfrom').value; loadRep(); });
+  $('repprint').addEventListener('click', function () {
+    if (!REP) return;
+    var h = '<div class="rc"><div class="nm">' + esc(repTitle()) + '</div><hr>' + $('repsum').innerHTML + '</div>';
+    doPrintHtml(h);
+  });
+  $('repexport').addEventListener('click', function () {
+    if (!REP) return;
+    var rows = repRows();
+    var csv = '\ufeff' + repTitle() + '\n';
+    rows.forEach(function (r) { csv += r.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(',') + '\n'; });
+    try {
+      var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'aone-report-' + (REP.label || '').replace(/[^\w\-]+/g, '_') + '-' + REPSEC + '.csv';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    } catch (err) { say('مش قادر أصدّر', 'التصدير'); }
+  });
   function applyRole() {
     $('soundbtn').style.display = ISADMIN ? 'none' : '';
     $('dot').style.display = ISADMIN ? 'none' : '';
@@ -953,7 +1117,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('transview').style.display = (v === 'trans') ? '' : 'none';
     [].slice.call($('views').children).forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     if (v === 'clog') loadClog();
-    if (v === 'rep') loadAcc();
+    if (v === 'rep') { loadNames(); loadRep(); }
     if (v === 'treas') { loadTreas(); loadShop(); }
     if (v === 'menu') loadPlaces().then(renderPlaces);
     if (v === 'trans') loadTrans();
@@ -962,14 +1126,6 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     var b = e.target.closest('button[data-v]'); if (!b) return;
     showView(b.dataset.v);
   });
-  $('accbtns').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-p]'); if (!b) return;
-    ACCPER = b.dataset.p;
-    [].slice.call($('accbtns').children).forEach(function (x) { x.classList.toggle('on', x === b); });
-    $('accrange').style.display = ACCPER === 'custom' ? 'flex' : 'none';
-    if (ACCPER !== 'custom') loadAcc();
-  });
-  $('accgo').addEventListener('click', loadAcc);
   $('cxwhy').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-r]'); if (!b) return;
     CXWHY = b.dataset.r;
@@ -978,14 +1134,6 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   $('cxok').addEventListener('click', doCancel);
   $('cxback').addEventListener('click', closeCancel);
   $('cxpw').addEventListener('keydown', function (e) { if (e.key === 'Enter') doCancel(); });
-  $('acclist').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-print]'); if (!b) return;
-    var r = Number(b.dataset.print);
-    PRINTING = (ACC && ACC.orders || []).filter(function (o) { return o.row === r; })[0];
-    if (!PRINTING) return;
-    $('sheetid').textContent = PRINTING.id;
-    $('sheet').classList.add('on');
-  });
 
   /* ---------- till (cashier builds an order) ---------- */
   var TILL = { items: [], type: 'dine', sec: '' };
