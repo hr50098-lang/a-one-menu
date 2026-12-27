@@ -1424,7 +1424,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   });
 
   /* ---------- سجلات الكاشيرية: day by day ---------- */
-  var CLDAY = '', CLLIST = null;
+  var CLDAY = '', CLLIST = null, CLNAMES = {};
   function clStr(d) {
     var x = new Date(d);
     return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
@@ -1436,7 +1436,12 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('clday').value = CLDAY;
     var f = new Date(CLDAY + 'T00:00:00').getTime();
     $('clbody').innerHTML = '<div class="accrow">بيتحمّل…</div>';
-    post({ action: 'stats', key: KEY, token: TOKEN, from: f, to: f + 86400000 }).then(function (r) {
+    var p1 = post({ action: 'names', token: TOKEN }).then(function (r) {
+      if (r && r.ok && r.cashiers) r.cashiers.forEach(function (c) { CLNAMES[String(c.user)] = c.name; });
+    }).catch(function () {});
+    var p2 = post({ action: 'stats', key: KEY, token: TOKEN, from: f, to: f + 86400000 });
+    Promise.all([p1, p2]).then(function (res) {
+      var r = res[1];
       if (!r || !r.ok) { $('clbody').innerHTML = '<div class="accrow">مش قادر أجيب السجلات</div>'; return; }
       CLLIST = r; renderClog();
     }).catch(function () { $('clbody').innerHTML = '<div class="accrow">النت قطع</div>'; });
@@ -1460,7 +1465,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         cnt++; tot += t;
         if (String(o.status || '') === 'سداد') paid += t;
       });
-      html += '<div class="clcard"><div class="clhead"><b>' + esc(k || 'بدون كاشير') + '</b>' +
+      var kn = CLNAMES[k] || k || 'بدون كاشير';
+      html += '<div class="clcard"><div class="clhead"><b>' + esc(kn) + '</b>' +
         '<span>' + cnt + ' طلب</span><span class="cltot">' + tot + ' ج.م</span></div>';
       list.forEach(function (o) {
         var who = o.type === 'صالة' ? ('ترابيزة ' + (o.table || '؟')) : ((o.name || '') + (o.phone ? ' · ' + o.phone : ''));
@@ -1473,7 +1479,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
             '<button data-ret="' + o.row + '" data-amt="' + (Number(o.total) || 0) + '" data-who="' + esc(k) + '">مرتجع</button>' : '') +
           '</div>';
       });
-      html += '<div class="clsum">إجمالي ' + esc(k || '') + ': <b>' + tot + ' ج.م</b> · مسدد ' + paid +
+      html += '<div class="clsum">إجمالي ' + esc(kn) + ': <b>' + tot + ' ج.م</b> · مسدد ' + paid +
         ' · ملغي ' + canc + '</div></div>';
     });
     $('clbody').innerHTML = html;
