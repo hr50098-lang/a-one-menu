@@ -158,6 +158,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   .cxbtns button{flex:1;padding:14px 0;border-radius:12px;border:1px solid var(--line);font:800 14px/1 inherit;font-family:inherit}
   #cxok{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
   #cxback{background:#0B0A08;color:var(--gold-l)}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0 6px}
+  .chips button{padding:12px 18px;border-radius:12px;border:1px solid var(--line);background:#141009;
+    color:var(--gold-l);font:800 14px/1 inherit;font-family:inherit;cursor:pointer}
+  .chips button.on{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
 </style>
 </head>
 <body>
@@ -165,8 +170,9 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 <div id="gate" class="gate" style="display:none">
   <img src="photos/logo.webp" alt="A-ONE">
   <h2>طلبات A-ONE</h2>
-  <p>اكتب مفتاح اللوحة مرة واحدة، وهيفضل محفوظ على الجهاز.</p>
-  <input id="key" type="password" placeholder="المفتاح" autocomplete="current-password">
+  <div class="chips" id="whochips"></div>
+  <p id="gatehint">اختار اسمك من فوق.</p>
+  <input id="key" type="password" placeholder="الباسورد" autocomplete="current-password">
   <button id="gatebtn">دخول</button>
   <div class="err" id="gateerr"></div>
 </div>
@@ -180,6 +186,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <span class="dot" id="dot" title="متصل"></span>
         <a class="ic" href="edit.html" style="text-decoration:none;display:inline-block;padding:7px 10px;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:10px;color:var(--gold-l)">تعديل المنيو</a>
         <button class="ic" id="soundbtn">الجرس: شغال</button>
+        <span id="who" style="font-size:12px;font-weight:800;color:var(--gold-l);padding:0 6px"></span>
         <button class="ic" id="outbtn">خروج</button>
       </div>
       <div class="views" id="views">
@@ -442,10 +449,24 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }).catch(function () { showGate('المفتاح مش صح، أو النت قطع.'); });
   }
 
-  $('gatebtn').addEventListener('click', function () { ac(); enter($('key').value.trim()); });
-  $('key').addEventListener('keydown', function (e) { if (e.key === 'Enter') { ac(); enter($('key').value.trim()); } });
+  function tryLogin() {
+    ac();
+    if (!PICK) { $('gateerr').textContent = 'اختار اسمك الأول.'; return; }
+    var pw = $('key').value.trim();
+    if (!pw) { $('gateerr').textContent = 'اكتب الباسورد.'; return; }
+    if (PICK === 'admin') { KEY = pw; }        // the admin's password is the dashboard key
+    loginAs(PICK, pw).then(function (ok) {
+      if (ok && PICK === 'admin') { try { localStorage.setItem(LS_KEY, pw); } catch (e) {} }
+    });
+  }
+  $('gatebtn').addEventListener('click', tryLogin);
+  $('key').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryLogin(); });
   $('outbtn').addEventListener('click', function () {
-    localStorage.removeItem(LS_KEY); KEY = ''; showGate('');
+    if (TOKEN) post({ action: 'logout', token: TOKEN }).catch(function () {});
+    TOKEN = ''; ME = null; PICK = '';
+    try { localStorage.removeItem(LS_TOKEN); localStorage.removeItem('aone_me'); } catch (e) {}
+    $('who').textContent = '';
+    showGate(''); loadNames();
   });
   $('soundbtn').addEventListener('click', function () {
     SOUND = !SOUND;
@@ -499,6 +520,48 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   });
   document.addEventListener('click', function () { if (SOUND && !RING) ac(); }, { once: true });
 
+  /* ---------- sign in ---------- */
+  var LS_TOKEN = 'aone_token';
+  var TOKEN = '', ME = null, PICK = '';
+  function sbody(extra) { var b = { token: TOKEN }; for (var k in extra) b[k] = extra[k]; return b; }
+  function whoami() { return post({ action: 'whoami', token: TOKEN }); }
+  function loginAs(user, pw) {
+    $('gateerr').textContent = '';
+    return post({ action: 'login', user: user, pw: pw }).then(function (r) {
+      if (!r || !r.ok) { $('gateerr').textContent = 'الباسورد مش صح.'; return false; }
+      TOKEN = r.token; ME = { user: r.user, name: r.name, role: r.role };
+      try { localStorage.setItem(LS_TOKEN, TOKEN); } catch (e) {}
+      try { localStorage.setItem('aone_me', JSON.stringify(ME)); } catch (e) {}
+      $('who').textContent = (ME.role === 'admin' ? 'المدير · ' : '') + (ME.name || ME.user);
+      startApp();
+      return true;
+    }).catch(function () { $('gateerr').textContent = 'النت قطع.'; return false; });
+  }
+  function startApp() {
+    loadOrders().then(function (list) {
+      var fresh = baseline(list);
+      ORDERS = list; render(); showApp();
+      if (fresh) { $('bantxt').textContent = fresh === 1 ? 'طلب جديد وصل' : (fresh + ' طلبات جديدة وصلت');
+        $('banner').classList.add('on'); startRing(); }
+    }).catch(function () { showApp(); });
+  }
+  function loadNames() {
+    post({ action: 'names' }).then(function (r) {
+      var box = $('whochips');
+      if (!r || !r.ok) return;
+      box.innerHTML = (r.cashiers || []).map(function (c) {
+        return '<button data-u="' + esc(c.user) + '">' + esc(c.name || c.user) + '</button>';
+      }).join('') + '<button data-u="admin">المدير</button>';
+      [].slice.call(box.children).forEach(function (b) {
+        b.onclick = function () {
+          PICK = b.dataset.u;
+          [].slice.call(box.children).forEach(function (x) { x.classList.toggle('on', x === b); });
+          $('gatehint').textContent = PICK === 'admin' ? 'اكتب مفتاح اللوحة.' : 'اكتب باسورد ' + b.textContent + '.';
+          $('key').value = ''; $('key').focus();
+        };
+      });
+    }).catch(function () {});
+  }
   /* ---------- cancel with password ---------- */
   var CXROW = null;
   function openCancel(row) {
@@ -612,17 +675,20 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   });
 
   /* ---------- boot ---------- */
-  try { KEY = localStorage.getItem(LS_KEY) || ''; } catch (e) {}
-  if (KEY) { loadOrders().then(function (list) {
-      var fresh = baseline(list);
-      ORDERS = list; render(); showApp();
-      if (fresh) { $('bantxt').textContent = fresh === 1 ? 'طلب جديد وصل' : (fresh + ' طلبات جديدة وصلت');
-        $('banner').classList.add('on'); startRing(); }
-    }).catch(function (e) {
-      if (e && e.message === 'auth') { localStorage.removeItem(LS_KEY); showGate('المفتاح اتغير. اكتبه تاني.'); }
-      else { showApp(); }   // network hiccup: keep going, polling retries
-    });
-  } else { showGate(''); }
+  try { TOKEN = localStorage.getItem(LS_TOKEN) || ''; KEY = localStorage.getItem(LS_KEY) || ''; ME = JSON.parse(localStorage.getItem('aone_me') || 'null'); } catch (e) {}
+  if (TOKEN) {
+    whoami().then(function (r) {
+      if (r && r.ok && r.who) {
+        ME = r.who;
+        $('who').textContent = (ME.role === 'admin' ? 'المدير · ' : '') + (ME.name || ME.user);
+        startApp();
+      } else { TOKEN = ''; try { localStorage.removeItem(LS_TOKEN); } catch (e) {} bootLogin(); }
+    }).catch(function () { startApp(); });
+  } else if (KEY) {
+    // older devices kept the dashboard key: sign the admin in with it, silently
+    loginAs('admin', KEY).catch(function () { bootLogin(); });
+  } else { bootLogin(); }
+  function bootLogin() { showGate(''); loadNames(); }
 })();
 </script>
 </body>
