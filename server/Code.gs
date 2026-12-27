@@ -910,7 +910,7 @@ function approveClose_(d) {
       sh.getRange(i + 1, 18).setValue(w.name || w.user);
       if (!d.reject) {
         var cash = treasuryFor_(String(v[i][1]), v[i][1], 'cashier');
-        post_('close_credit', '', cash.id, Number(v[i][5]) || 0, v[i][0], 'تقفيل شيفت ' + v[i][0], w.name || w.user);
+        post_('close_credit', '', cash.id, Number(v[i][5]) || 0, v[i][0], 'ترحيل شيفت ' + v[i][0], w.name || w.user);
       }
       return { ok: true, id: v[i][0], amount: v[i][5] };
     }
@@ -1000,7 +1000,7 @@ function transfer_(d) {
     var amt = d.amount === undefined || d.amount === '' ? full : Number(d.amount) || 0;
     if (amt <= 0) return { ok: false, error: 'amount' };
     if (amt > full) return { ok: false, error: 'over', max: full };
-    post_('transfer', cash.id, adm.id, amt, d.id, 'تحويل تقفيل ' + d.id + (amt < full ? ' (جزئي)' : ''), w.name || w.user);
+    post_('transfer', cash.id, adm.id, amt, d.id, 'تحويل ترحيل ' + d.id + (amt < full ? ' (جزئي)' : ''), w.name || w.user);
     if (amt >= full) sh.getRange(i + 1, 15).setValue('settled');
     return { ok: true, amount: amt, full: full, from: cash.name, to: adm.name };
   }
