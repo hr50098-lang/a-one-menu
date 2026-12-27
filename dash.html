@@ -363,6 +363,14 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   </div>
 </div>
 
+<div class="sheet" id="saybox">
+  <div class="box">
+    <h3 id="saytitle">تنبيه</h3>
+    <div id="saytext" style="font-size:15px;line-height:1.75;margin:0 0 12px;color:#e9e2d2"></div>
+    <button id="sayok">تمام</button>
+  </div>
+</div>
+
 <div id="printarea"></div>
 
 <script>
@@ -372,6 +380,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); };
+  function say(msg, title) {
+    $('saytext').textContent = String(msg == null ? '' : msg);
+    $('saytitle').textContent = title || 'تنبيه';
+    $('saybox').classList.add('on');
+  }
   var KEY = '', ORDERS = [], FILTER = 'all', PRINTING = null, TIMER = null, RING = null;
   var MENU = null, SEEN = {}, SOUND = true, OPEN_AT = Date.now();
 
@@ -609,10 +622,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       var body = { action: 'status', key: KEY, row: row, status: st };
       post(body).then(function (res) {
         if (res && res.ok) { ORDERS.forEach(function (o) { if (o.row === row) { o.status = st; if (res.cancelledAt) o.cancelledAt = res.cancelledAt; } }); render(); }
-        else if (res && res.error === 'pw') alert('الباسورد غلط. الطلب زي ما هو.');
-        else if (res && res.error === 'nopw') alert('مفيش باسورد إلغاء متظبط. ظبطه من صفحة التعديل.');
-        else alert('مش قادر أغيّر الحالة.');
-      }).catch(function () { alert('النت قطع.'); });
+        else if (res && res.error === 'pw') say('الباسورد غلط. الطلب زي ما هو.');
+        else if (res && res.error === 'nopw') say('مفيش باسورد إلغاء متظبط. ظبطه من صفحة التعديل.');
+        else say('مش قادر أغيّر الحالة.');
+      }).catch(function () { say('النت قطع.'); });
       return;
     }
     if (t.dataset.print) {
@@ -628,8 +641,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       if (!confirm('تحذف الطلب ده من اللوحة؟')) return;
       post({ action: 'delete', key: KEY, row: rd }).then(function (res) {
         if (res && res.ok) { ORDERS = ORDERS.filter(function (o) { return o.row !== rd; }); render(); }
-        else alert('مش قادر أحذف.');
-      }).catch(function () { alert('النت قطع.'); });
+        else say('مش قادر أحذف.');
+      }).catch(function () { say('النت قطع.'); });
     }
   });
   $('sheet').addEventListener('click', function (e) {
@@ -893,9 +906,9 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (SHIFT && SHIFT.open) {
       if (!confirm('تقفيل الشيفت؟')) return;
       post({ action: 'shiftclose', token: TOKEN }).then(function (r) {
-        if (r && r.ok) { alert('اتقفل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م'); loadShift(); }
-        else alert('مش قادر أقفل الشيفت');
-      }).catch(function () { alert('النت قطع'); });
+        if (r && r.ok) { say('اتقفل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م'); loadShift(); }
+        else say('مش قادر أقفل الشيفت');
+      }).catch(function () { say('النت قطع'); });
     } else {
       post({ action: 'shiftstart', token: TOKEN }).then(function () { loadShift(); }).catch(function () {});
     }
@@ -980,11 +993,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       var who2 = b.dataset.cl;
       if (!confirm('تقفيل شيفت خزنة ' + who2 + '؟ الفلوس هتتحول لخزنة الأدمن.')) return;
       post({ action: 'shiftclose', token: TOKEN, user: who2 }).then(function (r) {
-        if (r && r.ok) { alert('اتقفل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م اتحولوا لخزنة الأدمن'); loadTreas(); }
-        else if (r && r.error === 'noshift') alert('مفيش شيفت مفتوح للخزنة دي');
-        else if (r && r.error === 'open') alert('فيه ' + r.count + ' أوردر لسه متسلمش. اقفلهم الأول (خلص أو اتلغى).');
-        else alert('مش قادر أقفل الشيفت');
-      }).catch(function () { alert('النت قطع'); });
+        if (r && r.ok) { say('اتقفل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م اتحولوا لخزنة الأدمن'); loadTreas(); }
+        else if (r && r.error === 'noshift') say('مفيش شيفت مفتوح للخزنة دي');
+        else if (r && r.error === 'open') say('فيه ' + r.count + ' أوردر لسه متسلمش. اقفلهم الأول (خلص أو اتلغى).');
+        else say('مش قادر أقفل الشيفت');
+      }).catch(function () { say('النت قطع'); });
       return;
     }
     if (b.dataset.ed) {
@@ -1005,8 +1018,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       if (!confirm('تحذف خزنة ' + b.dataset.dl + '؟')) return;
       post({ action: 'tdel', token: TOKEN, user: b.dataset.dl }).then(function (r) {
         if (r && r.ok) loadTreas();
-        else if (r && r.error === 'has') alert('عليها فلوس أو حركات، اعملها موقوفة بدل الحذف');
-        else alert('مش قادر أحذف');
+        else if (r && r.error === 'has') say('عليها فلوس أو حركات، اعملها موقوفة بدل الحذف');
+        else say('مش قادر أحذف');
       });
     }
   });
@@ -1037,6 +1050,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     loginAs('admin', KEY).catch(function () { bootLogin(); });
   } else { bootLogin(); }
   function bootLogin() { showGate(''); }
+  var _ok = $('sayok');
+  if (_ok) _ok.addEventListener('click', function () { $('saybox').classList.remove('on'); });
 })();
 </script>
 </body>
