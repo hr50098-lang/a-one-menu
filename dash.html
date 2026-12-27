@@ -261,6 +261,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <button data-v="orders" class="on">الطلبات</button>
         <button data-v="acc">الحسابات</button>
         <button data-v="treas" id="vt">الخزن</button>
+        <button data-v="places" id="vplaces">الأماكن</button>
       </div>
       <div class="tabs" id="tabs">
         <button data-f="all" class="on">الكل <span class="n" id="n-all">0</span></button>
@@ -289,6 +290,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       <div class="list" id="acclist"></div>
     </div>
     <div id="treasview" style="display:none">
+      <div class="tcard" id="shopcard">
+        <span class="grow"><b id="shoptxt">المحل</b></span>
+        <button id="shopbtn">اقفل المحل</button>
+      </div>
       <div class="tform">
         <b id="tformtitle">إضافة خزنة</b>
         <div class="trow"><input id="tnumber" placeholder="رقم الخزنة" inputmode="numeric"><input id="tname2" placeholder="اسم الكاشير"><input id="tpw" placeholder="الباسورد" type="text"></div>
@@ -302,6 +307,15 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <div class="tacts"><button id="apwbtn">تغيير باسورد الأدمن</button></div>
         <div class="cxerr" id="aperr"></div>
       </div>
+    </div>
+    <div id="placesview" style="display:none">
+      <div class="tform">
+        <b id="pformtitle">إضافة مكان</b>
+        <div class="trow"><input id="pname" placeholder="اسم المكان"><input id="pfee" placeholder="سعر الدليفري" inputmode="numeric"></div>
+        <div class="tacts"><button id="psave">حفظ</button><button id="pcancel" style="display:none">إلغاء</button></div>
+        <div class="cxerr" id="perr"></div>
+      </div>
+      <div id="plist"></div>
     </div>
     <div class="empty" id="empty" style="display:none">مفيش طلبات هنا.</div>
   </div>
@@ -397,6 +411,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   }
   var KEY = '', ORDERS = [], FILTER = 'all', PRINTING = null, TIMER = null, RING = null;
   var MENU = null, SEEN = {}, SOUND = true, OPEN_AT = Date.now();
+  var PLACES = [], SHOP = null, PEDIT = '';
 
   try { SEEN = JSON.parse(localStorage.getItem(LS_SEEN) || '{}') || {}; } catch (e) { SEEN = {}; }
   try { SOUND = localStorage.getItem(LS_SOUND) !== '0'; } catch (e) {}
@@ -470,7 +485,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       var who = '';
       if (o.type === 'صالة') who = '<b>ترابيزة ' + esc(o.table || '؟') + '</b>';
       else who = '<b>' + esc(o.name || '') + '</b> · <a href="tel:' + esc(o.phone || '') + '" style="color:var(--gold-l)">' + esc(o.phone || '') + '</a>' +
-        (o.type === 'دليفري' ? ' · ' + esc(o.address || '') : '');
+        (o.type === 'دليفري' ? ' · ' + esc(o.address || '') + (o.place ? ' · ' + esc(o.place) : '') : '');
       return '<div class="card" data-row="' + o.row + '">' +
         '<div class="ctop">' +
           '<span class="badge ' + (TCLS[o.type] || '') + '">' + esc(o.type) + '</span>' +
@@ -480,6 +495,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<div class="who">' + who + '</div>' +
         (o.note ? '<div class="who" style="color:var(--muted)">ملاحظات: ' + esc(o.note) + '</div>' : '') +
         '<div class="items">' + lines + '</div>' +
+        (Number(o.fee) > 0 ? '<div class="items"><div><span class="q">+</span><span>دليفري</span><span class="p">' + Number(o.fee) + ' ج.م</span></div></div>' : '') +
         '<div class="tot"><span>الإجمالي</span><b>' + (Number(o.total) || 0) + ' ج.م</b>' +
           '<span class="status ' + (SCLS[s] || 's-new') + '">' + esc(s) + '</span></div>' +
         '<div class="acts">' +
@@ -542,6 +558,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '<div class="row"><span class="big">' + esc(o.type) + '</span><span class="big">' + esc(o.id) + '</span></div>' +
       '<div class="row"><span>' + esc(o.time) + '</span><span>' + (mode === 'a4' ? 'A4' : '80mm') + '</span></div>' +
       '<hr>' + who + '<hr>' + lines + '<hr>' +
+      (Number(o.fee) > 0 ? '<div class="row"><span>توصيل' + (o.place ? ' · ' + esc(o.place) : '') + '</span><span>' + Number(o.fee) + ' ج.م</span></div>' : '') +
       '<div class="row"><span class="big">الإجمالي</span><span class="big">' + (Number(o.total) || 0) + ' ج.م</span></div>' +
       (o.note ? '<hr><div>ملاحظات: ' + esc(o.note) + '</div>' : '') +
       '<hr><div class="sub">شكراً لطلبكم</div>' +
@@ -566,6 +583,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('gate').style.display = 'none';
     $('app').style.display = '';
     $('soundbtn').textContent = SOUND ? 'الجرس: شغال' : 'الجرس: مقفول';
+    if (!ISADMIN) { $('vplaces').style.display = 'none'; $('vt').style.display = 'none'; }
+    loadPlaces();
     if (!MENU) fetch('menu.json').then(function (r) { return r.json(); }).then(function (m) { MENU = m; }).catch(function () {});
     startPolling();
   }
@@ -629,7 +648,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (t.dataset.st) {
       var row = Number(t.dataset.row), st = t.dataset.st;
       if (st === 'اتلغى') { openCancel(row); return; }
-      var body = { action: 'status', key: KEY, row: row, status: st };
+      var body = { action: 'status', key: KEY, token: TOKEN, row: row, status: st };
       post(body).then(function (res) {
         if (res && res.ok) { ORDERS.forEach(function (o) { if (o.row === row) { o.status = st; if (res.cancelledAt) o.cancelledAt = res.cancelledAt; } }); render(); }
         else if (res && res.error === 'pw') say('الباسورد غلط. الطلب زي ما هو.');
@@ -649,7 +668,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (t.dataset.del) {
       var rd = Number(t.dataset.del);
       ask('تحذف الطلب ده من اللوحة؟', 'حذف طلب', function () {
-        post({ action: 'delete', key: KEY, row: rd }).then(function (res) {
+        post({ action: 'delete', key: KEY, token: TOKEN, row: rd }).then(function (res) {
           if (res && res.ok) { ORDERS = ORDERS.filter(function (o) { return o.row !== rd; }); render(); }
           else say('مش قادر أحذف.');
         }).catch(function () { say('النت قطع.'); });
@@ -788,9 +807,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('empty').style.display = (ord && ORDERS.length) ? 'none' : (ord ? '' : 'none');
     $('accview').style.display = (v === 'acc') ? '' : 'none';
     $('treasview').style.display = (v === 'treas') ? '' : 'none';
+    $('placesview').style.display = (v === 'places') ? '' : 'none';
     [].slice.call($('views').children).forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     if (v === 'acc') loadAcc();
-    if (v === 'treas') loadTreas();
+    if (v === 'treas') { loadTreas(); loadShop(); }
+    if (v === 'places') loadPlaces().then(renderPlaces);
   }
   $('views').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-v]'); if (!b) return;
@@ -872,14 +893,31 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       return '<div class="tline"><button data-m="' + i + '">−</button><button data-a="' + i + '">+</button>' +
         '<span class="grow">' + esc(l.name) + ' ×' + l.qty + '</span><b>' + (l.qty * l.price) + '</b></div>';
     }).join('') : '<div class="tline" style="color:var(--muted)">—</div>';
-    $('tilltotal').textContent = total + ' ج.م';
+    var fee = placeFee(($('tplace') || {}).value || '');
+    $('tilltotal').textContent = (total + fee) + ' ج.م';
     var f = '';
     if (TILL.type === 'dine') f = '<input id="ttable" placeholder="رقم الترابيزة" inputmode="numeric">';
     else {
       f = '<input id="tname" placeholder="اسم العميل"><input id="tphone" placeholder="التليفون" inputmode="tel">';
-      if (TILL.type === 'delivery') f += '<input id="taddr" placeholder="العنوان">';
+      if (TILL.type === 'delivery') {
+        f += '<input id="taddr" placeholder="العنوان">';
+        f += '<select id="tplace">' + (PLACES.length
+          ? PLACES.map(function (x) { return '<option value="' + esc(x.place) + '">' + esc(x.place) + ' · ' + x.fee + ' ج.م</option>'; }).join('')
+          : '<option value="">مفيش أماكن متسجلة</option>') + '</select>';
+      }
     }
     $('tillfields').innerHTML = f;
+  }
+  function placeFee(name) {
+    if (!name) return 0;
+    for (var i = 0; i < PLACES.length; i++) if (PLACES[i].place === name) return PLACES[i].fee;
+    return 0;
+  }
+  function loadPlaces() {
+    return post({ action: 'places', key: KEY, token: TOKEN }).then(function (r) {
+      if (r && r.ok) { PLACES = r.places || []; }
+      return PLACES;
+    }).catch(function () { return PLACES; });
   }
   function tillConfirm() {
     if (!TILL.items.length) { $('tillerr').textContent = 'ضيف صنف الأول'; return; }
@@ -892,7 +930,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     else {
       body.name = (($('tname') || {}).value || '').trim();
       body.phone = (($('tphone') || {}).value || '').trim();
-      if (TILL.type === 'delivery') body.address = (($('taddr') || {}).value || '').trim();
+      if (TILL.type === 'delivery') {
+        body.address = (($('taddr') || {}).value || '').trim();
+        body.place = (($('tplace') || {}).value || '').trim();
+      }
     }
     post(body).then(function (r) {
       b.disabled = false;
@@ -961,11 +1002,97 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 
   /* ---------- treasuries (admin) ---------- */
   var TEDIT = '';
+  /* ---------- shop open / closed ---------- */
+  function loadShop() {
+    return post({ action: 'shopstate', key: KEY, token: TOKEN }).then(function (r) {
+      if (r && r.ok) { SHOP = r; renderShop(); }
+    }).catch(function () {});
+  }
+  function renderShop() {
+    if (!SHOP) return;
+    var t = '';
+    if (SHOP.manual === 'closed') t = 'المحل مقفول يدوي';
+    else if (SHOP.onShift > 0) t = 'المحل مفتوح · ' + SHOP.onShift + ' كاشير';
+    else t = 'مقفول · مفيش كاشير';
+    $('shoptxt').textContent = t;
+    $('shopbtn').textContent = SHOP.manual === 'closed' ? 'افتح المحل' : 'اقفل المحل يدوي';
+  }
+  $('shopbtn').addEventListener('click', function () {
+    var closed = (SHOP && SHOP.manual === 'closed') ? '0' : '1';
+    ask(closed === '1' ? 'تقفل المحل؟ الزباين مش هيقدروا يطلبوا.' : 'تفتح المحل؟', 'المحل', function () {
+      post({ action: 'shopset', token: TOKEN, closed: closed }).then(function (r) {
+        if (r && r.ok) { SHOP = r; renderShop(); } else say('مش قادر أغيّر حالة المحل');
+      }).catch(function () { say('النت قطع'); });
+    });
+  });
+
+  /* ---------- delivery places ---------- */
+  function renderPlaces() {
+    $('plist').innerHTML = PLACES.length ? PLACES.map(function (x) {
+      return '<div class="tcard">' +
+        '<span class="grow">' + esc(x.place) + '</span>' +
+        '<span class="bal">' + x.fee + ' ج.م</span>' +
+        '<button data-pe="' + esc(x.place) + '">تعديل</button>' +
+        '<button data-pd="' + esc(x.place) + '">حذف</button>' +
+      '</div>';
+    }).join('') : '<div class="tcard">مفيش أماكن</div>';
+  }
+  function pSave() {
+    var nm = ($('pname').value || '').trim();
+    var fee = ($('pfee').value || '').trim();
+    $('perr').textContent = '';
+    if (!nm) { $('perr').textContent = 'اكتب اسم المكان'; return; }
+    if (fee === '' || isNaN(Number(fee)) || Number(fee) < 0) { $('perr').textContent = 'اكتب سعر الدليفري'; return; }
+    var body = PEDIT ? { action: 'pedit', token: TOKEN, old: PEDIT, place: nm, fee: Number(fee) }
+                     : { action: 'padd', token: TOKEN, place: nm, fee: Number(fee) };
+    post(body).then(function (r) {
+      if (r && r.ok) { PLACES = r.places || []; PEDIT = ''; $('pformtitle').textContent = 'إضافة مكان';
+        $('pname').value = ''; $('pfee').value = ''; $('pcancel').style.display = 'none'; renderPlaces(); }
+      else if (r && r.error === 'dup') $('perr').textContent = 'المكان ده موجود';
+      else $('perr').textContent = 'مش قادر أحفظ';
+    }).catch(function () { $('perr').textContent = 'النت قطع'; });
+  }
+  $('psave').addEventListener('click', pSave);
+  $('pcancel').addEventListener('click', function () {
+    PEDIT = ''; $('pformtitle').textContent = 'إضافة مكان';
+    $('pname').value = ''; $('pfee').value = ''; $('pcancel').style.display = 'none'; $('perr').textContent = '';
+  });
+  $('plist').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pe) {
+      var nm = b.dataset.pe, cur = null;
+      PLACES.forEach(function (x) { if (x.place === nm) cur = x; });
+      PEDIT = nm; $('pformtitle').textContent = 'تعديل ' + nm;
+      $('pname').value = nm; $('pfee').value = cur ? cur.fee : ''; $('pcancel').style.display = '';
+      return;
+    }
+    if (b.dataset.pd) {
+      var dn = b.dataset.pd;
+      ask('تحذف ' + dn + '؟', 'حذف مكان', function () {
+        post({ action: 'pdel', token: TOKEN, place: dn }).then(function (r) {
+          if (r && r.ok) { PLACES = r.places || []; renderPlaces(); } else say('مش قادر أحذف');
+        }).catch(function () { say('النت قطع'); });
+      });
+      return;
+    }
+  });
+  $('tillfields').addEventListener('change', function (e) {
+    if (e.target.id !== 'tplace') return;
+    var t = 0; TILL.items.forEach(function (l) { t += l.qty * l.price; });
+    $('tilltotal').textContent = (t + placeFee(e.target.value)) + ' ج.م';
+  });
+
   function loadTreas() {
     $('tlist').innerHTML = '<div class="tcard">بيتحمّل…</div>';
     post({ action: 'tlist', token: TOKEN }).then(function (r) {
       if (!r || !r.ok) { $('tlist').innerHTML = '<div class="tcard">مش قادر أجيب الخزن</div>'; return; }
       $('tlist').innerHTML = (r.treasuries || []).map(function (t) {
+        if (t.admin) {
+          return '<div class="tcard admincard">' +
+            '<span class="grow"><b>خزنة الأدمن</b></span>' +
+            '<span class="bal">' + t.balance + ' ج.م</span>' +
+          '</div>';
+        }
         return '<div class="tcard">' +
           '<span class="num">خزنة ' + esc(t.user) + '</span>' +
           '<span class="grow">' + esc(t.name || '') + (t.active ? '' : ' <span class="off">(موقوفة)</span>') + '</span>' +

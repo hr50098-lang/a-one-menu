@@ -155,9 +155,18 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
 .okbox b{display:block;font-size:22px;font-weight:900;color:#9FE6B0;margin-bottom:6px}
 .okbox span{font-size:13px;color:#CFE9D6;line-height:1.8}
 
+#closed{position:fixed;inset:0;z-index:200;background:#0B0A08;display:none;flex-direction:column;
+  align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center}
+#closed img{width:130px;opacity:.92}
+#closed .cl{font-size:22px;font-weight:900;color:var(--gold-l)}
 </style>
 </head>
 <body>
+
+<div id="closed">
+  <picture><source type="image/webp" srcset="photos/logo.webp"><img src="photos/logo.png" alt="A-ONE"></picture>
+  <div class="cl">المكان مقفول دلوقتي</div>
+</div>
 
 <div class="wrap">
   <section class="view on" id="home">
@@ -220,6 +229,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
       </div>
       <div class="fld"><label>ملاحظات (اختياري)</label><input id="cnote" placeholder=""></div>
       <div class="tot"><span>الإجمالي</span><b id="cototal">0 ج.م</b></div>
+      <div id="delfee" style="display:none;margin:-6px 0 12px;font-size:13px;font-weight:800;color:var(--gold-l)">الإجمالي مش شامل التوصيل</div>
       <button class="bigbtn" id="send">أكّد الطلب</button>
       <div id="errbox"></div>
     </div>
@@ -394,6 +404,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
     $('pickbox').style.display = MODE === 'pickup' ? '' : 'none';
     $('delbox').style.display = MODE === 'delivery' ? '' : 'none';
     $('cototal').textContent = money(total()) + ' ج.م';
+    $('delfee').style.display = MODE === 'delivery' ? '' : 'none';
   }
 
   function show(id) {
@@ -425,6 +436,15 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
     $('send').disabled = false;
   }
 
+  function checkOpen() {
+    if (!API) return;
+    fetch(API, { method: 'POST', body: JSON.stringify({ action: 'shopstate' }),
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+      .then(function (r) { return r.json(); })
+      .then(function (r) { if (r && r.ok) $('closed').style.display = r.open ? 'none' : 'flex'; })
+      .catch(function () {});
+  }
+
   function send() {
     if (SENDING) return;
     var ls = lines();
@@ -454,6 +474,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
     fetch(API, { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
       .then(function (r) { return r.json(); })
       .then(function (res) {
+        if (res && res.error === 'closed') { $('closed').style.display = 'flex'; SENDING = false; $('send').disabled = false; return; }
         if (!res || !res.ok) throw new Error('bad');
         CART = {}; saveCart(); renderCartBar();
         $('ordno').textContent = 'طلب رقم ' + res.id;
@@ -518,6 +539,9 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
   $('send').addEventListener('click', send);
 
   loadCart();
+  checkOpen();
+  setInterval(checkOpen, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkOpen(); });
   fetch('menu.json?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (d) {
