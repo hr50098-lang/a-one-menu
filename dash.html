@@ -238,6 +238,18 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   .tcard .off{color:#F0A0A0}
   .tcard button{padding:8px 12px;border-radius:9px;border:1px solid var(--line);background:#0B0A08;
     color:var(--gold-l);font:700 12px/1 inherit;font-family:inherit;cursor:pointer}
+  .daybar{display:flex;gap:8px;align-items:center;margin:12px 0 10px}
+  .daybar input{flex:1;background:#0B0A08;border:1px solid var(--line);color:var(--ink);
+    border-radius:10px;padding:9px 10px;font-family:inherit;font-weight:700;font-size:13px;text-align:center}
+  .daybar button{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:#0B0A08;
+    color:var(--gold-l);font-family:inherit;font-weight:800;font-size:12px;cursor:pointer}
+  .clcard{background:#100D08;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0}
+  .clhead{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted);font-weight:800;margin-bottom:6px}
+  .clhead b{flex:1;color:var(--gold-l);font-size:15px}
+  .clhead .cltot{color:#F6F1E6;font-size:15px;font-weight:900}
+  .clsum{margin-top:8px;padding-top:8px;border-top:1px solid rgba(200,162,74,.12);
+    font-size:12.5px;font-weight:800;color:var(--muted);text-align:left}
+  .clsum b{color:var(--gold-l);font-size:14px}
 </style>
 </head>
 <body>
@@ -268,10 +280,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       </div>
       <div class="views" id="views">
         <button data-v="orders" class="on">الطلبات</button>
-        <button data-v="acc">الحسابات</button>
+        <button data-v="clog" id="vclog">سجلات الكاشيرية</button>
+        <button data-v="trans" id="vtrans">الترحيل</button>
+        <button data-v="rep" id="vrep">التقارير</button>
         <button data-v="treas" id="vt">الخزن</button>
-        <button data-v="places" id="vplaces">الأماكن</button>
-        <button data-v="closes" id="vcloses">الشيفتات</button>
+        <button data-v="menu" id="vmenu">تعديل المنيو</button>
       </div>
       <div class="tabs" id="tabs">
         <button data-f="all" class="on">الكل <span class="n" id="n-all">0</span></button>
@@ -284,6 +297,14 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   </header>
   <div class="wrap">
     <div class="list" id="list"></div>
+    <div id="clogview" style="display:none">
+      <div class="daybar">
+        <button id="clprev">‹ السابق</button>
+        <input type="date" id="clday">
+        <button id="clnext">التالي ›</button>
+      </div>
+      <div id="clbody"></div>
+    </div>
     <div id="accview" style="display:none">
       <div class="accbtns" id="accbtns">
         <button data-p="today" class="on">اليوم</button>
@@ -780,17 +801,25 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   /* ---------- cancel with password ---------- */
   var CXROW = null;
   var CXWHY = '';
-  var RFROW = 0, RFWHY = '';
+  var RFROW = 0, RFWHY = '', RFUSER = '';
   function openRefund(row) {
     if (!ISADMIN) return;
-    RFROW = row; RFWHY = '';
+    RFROW = row; RFWHY = ''; RFUSER = '';
     var o = ORDERS.filter(function (x) { return x.row === row; })[0];
     $('rfamt').value = o ? (Number(o.total) || '') : '';
     $('rferr').textContent = '';
     [].slice.call($('rfwhy').children).forEach(function (x) { x.classList.remove('on'); });
     $('rfmodal').classList.add('on');
   }
-  function closeRefund() { $('rfmodal').classList.remove('on'); RFROW = 0; }
+  function openRefundFor(row, amount, user) {
+    if (!ISADMIN) return;
+    RFROW = row; RFWHY = ''; RFUSER = user || '';
+    $('rfamt').value = amount || '';
+    $('rferr').textContent = '';
+    [].slice.call($('rfwhy').children).forEach(function (x) { x.classList.remove('on'); });
+    $('rfmodal').classList.add('on');
+  }
+  function closeRefund() { $('rfmodal').classList.remove('on'); RFROW = 0; RFUSER = ''; }
   $('rfwhy').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-r]'); if (!b) return;
     RFWHY = b.dataset.r;
@@ -800,13 +829,13 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   $('rfok').addEventListener('click', function () {
     var amt = Number($('rfamt').value);
     if (!amt || amt <= 0) { $('rferr').textContent = 'اكتب المبلغ'; return; }
-    post({ action: 'refund', token: TOKEN, row: RFROW, amount: amt, reason: RFWHY }).then(function (r) {
+    post({ action: 'refund', token: TOKEN, row: RFROW, amount: amt, reason: RFWHY, user: RFUSER || undefined }).then(function (r) {
       if (r && r.ok) {
         var o = ORDERS.filter(function (x) { return x.row === RFROW; })[0];
         if (o) o.refunds = (o.refunds ? o.refunds + ' | ' : '') + amt + ' ج.م' + (RFWHY ? ' · ' + RFWHY : '');
         closeRefund(); render();
       }
-      else if (r && r.error === 'money') $('rferr').textContent = 'مفيش فلوس كفاية في خزنة الأدمن';
+      else if (r && r.error === 'money') $('rferr').textContent = RFUSER ? 'مفيش فلوس كفاية في خزنة الكاشير' : 'مفيش فلوس كفاية في خزنة الأدمن';
       else if (r && r.error === 'amount') $('rferr').textContent = 'المبلغ أكبر من الأوردر';
       else if (r && r.error === 'state') $('rferr').textContent = 'المرتجع بعد السداد بس';
       else $('rferr').textContent = 'مش قادر أعمل مرتجع';
@@ -892,10 +921,9 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }).join('') : '<div class="accrow">مفيش طلبات في الفترة دي</div>';
   }
   function applyRole() {
-    $('vt').style.display = ISADMIN ? '' : 'none';
     $('soundbtn').style.display = ISADMIN ? 'none' : '';
     [].slice.call($('views').children).forEach(function (b) {
-      if (b.dataset.v === 'acc') b.style.display = ISADMIN ? '' : 'none';
+      b.style.display = (b.dataset.v === 'orders' || ISADMIN) ? '' : 'none';
     });
   }
   function showView(v) {
@@ -904,15 +932,17 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('tabs').style.display = ord ? '' : 'none';
     $('list').style.display = ord ? '' : 'none';
     $('empty').style.display = (ord && ORDERS.length) ? 'none' : (ord ? '' : 'none');
-    $('accview').style.display = (v === 'acc') ? '' : 'none';
+    $('clogview').style.display = (v === 'clog') ? '' : 'none';
+    $('accview').style.display = (v === 'rep') ? '' : 'none';
     $('treasview').style.display = (v === 'treas') ? '' : 'none';
-    $('placesview').style.display = (v === 'places') ? '' : 'none';
-    $('closesview').style.display = (v === 'closes') ? '' : 'none';
+    $('placesview').style.display = (v === 'menu') ? '' : 'none';
+    $('closesview').style.display = (v === 'trans') ? '' : 'none';
     [].slice.call($('views').children).forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
-    if (v === 'acc') loadAcc();
+    if (v === 'clog') loadClog();
+    if (v === 'rep') loadAcc();
     if (v === 'treas') { loadTreas(); loadShop(); }
-    if (v === 'places') loadPlaces().then(renderPlaces);
-    if (v === 'closes') loadCloses();
+    if (v === 'menu') loadPlaces().then(renderPlaces);
+    if (v === 'trans') loadCloses();
   }
   $('views').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-v]'); if (!b) return;
@@ -1392,6 +1422,73 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   $('sayno').addEventListener('click', function () {
     $('saybox').classList.remove('on'); $('sayno').style.display = 'none'; SAYCB = null;
   });
+
+  /* ---------- سجلات الكاشيرية: day by day ---------- */
+  var CLDAY = '', CLLIST = null;
+  function clStr(d) {
+    var x = new Date(d);
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  }
+  function isCancelled(st) { return String(st || '').indexOf('لغ') >= 0; }
+  function loadClog(day) {
+    if (day) CLDAY = day;
+    if (!CLDAY) CLDAY = clStr(new Date());
+    $('clday').value = CLDAY;
+    var f = new Date(CLDAY + 'T00:00:00').getTime();
+    $('clbody').innerHTML = '<div class="accrow">بيتحمّل…</div>';
+    post({ action: 'stats', key: KEY, token: TOKEN, from: f, to: f + 86400000 }).then(function (r) {
+      if (!r || !r.ok) { $('clbody').innerHTML = '<div class="accrow">مش قادر أجيب السجلات</div>'; return; }
+      CLLIST = r; renderClog();
+    }).catch(function () { $('clbody').innerHTML = '<div class="accrow">النت قطع</div>'; });
+  }
+  function renderClog() {
+    if (!CLLIST) return;
+    var orders = (CLLIST.orders || []).slice().sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
+    if (!orders.length) { $('clbody').innerHTML = '<div class="accrow">مفيش طلبات في اليوم ده</div>'; return; }
+    var keys = [], g = {};
+    orders.forEach(function (o) {
+      var k = String(o.cashier || '');
+      if (!g[k]) { g[k] = []; keys.push(k); }
+      g[k].push(o);
+    });
+    var html = '';
+    keys.forEach(function (k) {
+      var list = g[k], tot = 0, paid = 0, canc = 0, cnt = 0;
+      list.forEach(function (o) {
+        var t = Number(o.total) || 0;
+        if (isCancelled(o.status)) { canc += t; return; }
+        cnt++; tot += t;
+        if (String(o.status || '') === 'سداد') paid += t;
+      });
+      html += '<div class="clcard"><div class="clhead"><b>' + esc(k || 'بدون كاشير') + '</b>' +
+        '<span>' + cnt + ' طلب</span><span class="cltot">' + tot + ' ج.م</span></div>';
+      list.forEach(function (o) {
+        var who = o.type === 'صالة' ? ('ترابيزة ' + (o.table || '؟')) : ((o.name || '') + (o.phone ? ' · ' + o.phone : ''));
+        html += '<div class="accrow' + (isCancelled(o.status) ? ' cx' : '') + '">' +
+          '<span class="id">' + esc(o.id) + '</span>' +
+          '<span class="badge ' + (TCLS[typeOf(o)] || '') + '">' + esc(typeOf(o)) + '</span>' +
+          '<span class="grow">' + esc(who) + ' · ' + esc(o.time) + ' · ' + esc(o.status || '') + '</span>' +
+          '<span class="tot">' + (Number(o.total) || 0) + '</span>' +
+          (String(o.status || '') === 'سداد' && ISADMIN ?
+            '<button data-ret="' + o.row + '" data-amt="' + (Number(o.total) || 0) + '" data-who="' + esc(k) + '">مرتجع</button>' : '') +
+          '</div>';
+      });
+      html += '<div class="clsum">إجمالي ' + esc(k || '') + ': <b>' + tot + ' ج.م</b> · مسدد ' + paid +
+        ' · ملغي ' + canc + '</div></div>';
+    });
+    $('clbody').innerHTML = html;
+  }
+  $('clbody').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-ret]'); if (!b) return;
+    openRefundFor(Number(b.dataset.ret), Number(b.dataset.amt), b.dataset.who || '');
+  });
+  $('clprev').addEventListener('click', function () {
+    var d = new Date((CLDAY || clStr(new Date())) + 'T00:00:00'); d.setDate(d.getDate() - 1); loadClog(clStr(d));
+  });
+  $('clnext').addEventListener('click', function () {
+    var d = new Date((CLDAY || clStr(new Date())) + 'T00:00:00'); d.setDate(d.getDate() + 1); loadClog(clStr(d));
+  });
+  $('clday').addEventListener('change', function () { if ($('clday').value) loadClog($('clday').value); });
 })();
 </script>
 </body>
