@@ -270,7 +270,6 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <img src="photos/logo.webp" alt="A-ONE">
         <h1>الطلبات</h1>
         <span class="dot" id="dot" title="متصل"></span>
-        <a class="ic" id="editlink" href="edit.html" style="text-decoration:none;display:inline-block;padding:7px 10px;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:10px;color:var(--gold-l)">تعديل المنيو</a>
         <button class="ic" id="soundbtn">الجرس: شغال</button>
         <span id="who" style="font-size:12px;font-weight:800;color:var(--gold-l);padding:0 6px"></span>
         <button class="ic" id="shiftbtn" style="display:none">بدء شيفت</button>
@@ -339,11 +338,23 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <div class="cxerr" id="aperr"></div>
       </div>
     </div>
+    <div id="transview" style="display:none">
+      <div class="daybar">
+        <button id="trprev">‹ السابق</button>
+        <input type="date" id="trday">
+        <button id="trnext">التالي ›</button>
+      </div>
+      <div id="trbody"></div>
+    </div>
     <div id="closesview" style="display:none">
       <div id="closelist"></div>
       <div id="closedetail" style="display:none"></div>
     </div>
     <div id="placesview" style="display:none">
+      <div class="tcard" style="margin-bottom:14px">
+        <span class="grow"><b>تعديل المنيو</b><br><span style="color:var(--muted);font-size:12px">الأسعار والأقسام والصور والأسماء</span></span>
+        <a href="edit.html" style="text-decoration:none;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:#0B0A08;color:var(--gold-l);font-weight:800;font-size:13px">افتح المحرر</a>
+      </div>
       <div class="tform">
         <b id="pformtitle">إضافة مكان</b>
         <div class="trow"><input id="pname" placeholder="اسم المكان"><input id="pfee" placeholder="سعر الدليفري" inputmode="numeric"></div>
@@ -922,6 +933,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   }
   function applyRole() {
     $('soundbtn').style.display = ISADMIN ? 'none' : '';
+    $('dot').style.display = ISADMIN ? 'none' : '';
     [].slice.call($('views').children).forEach(function (b) {
       b.style.display = (b.dataset.v === 'orders' || ISADMIN) ? '' : 'none';
     });
@@ -936,13 +948,14 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('accview').style.display = (v === 'rep') ? '' : 'none';
     $('treasview').style.display = (v === 'treas') ? '' : 'none';
     $('placesview').style.display = (v === 'menu') ? '' : 'none';
-    $('closesview').style.display = (v === 'trans') ? '' : 'none';
+    $('closesview').style.display = 'none';
+    $('transview').style.display = (v === 'trans') ? '' : 'none';
     [].slice.call($('views').children).forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     if (v === 'clog') loadClog();
     if (v === 'rep') loadAcc();
     if (v === 'treas') { loadTreas(); loadShop(); }
     if (v === 'menu') loadPlaces().then(renderPlaces);
-    if (v === 'trans') loadCloses();
+    if (v === 'trans') loadTrans();
   }
   $('views').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-v]'); if (!b) return;
@@ -1422,6 +1435,70 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   $('sayno').addEventListener('click', function () {
     $('saybox').classList.remove('on'); $('sayno').style.display = 'none'; SAYCB = null;
   });
+
+  /* ---------- الترحيل: review the day, move the money, show the difference ---------- */
+  var TRDAY = '', TRD = null;
+  function loadTrans(day) {
+    if (day) TRDAY = day;
+    if (!TRDAY) TRDAY = clStr(new Date());
+    $('trday').value = TRDAY;
+    var f = new Date(TRDAY + 'T00:00:00').getTime();
+    $('trbody').innerHTML = '<div class="tcard">بيتحمّل…</div>';
+    post({ action: 'settle', token: TOKEN, from: f, to: f + 86400000 }).then(function (r) {
+      if (!r || !r.ok) { $('trbody').innerHTML = '<div class="tcard">مش قادر أجيب الترحيل</div>'; return; }
+      TRD = r; renderTrans();
+    }).catch(function () { $('trbody').innerHTML = '<div class="tcard">النت قطع</div>'; });
+  }
+  function renderTrans() {
+    if (!TRD) return;
+    var cs = TRD.cashiers || [];
+    var html = '';
+    if (!cs.length) html = '<div class="tcard">مفيش كاشيرين</div>';
+    cs.forEach(function (c) {
+      var diff = Number(c.diff) || 0;
+      var diffTxt = diff === 0 ? 'مطابق' : (diff > 0 ? ('ناقص ' + diff) : ('زيادة ' + (-diff)));
+      var diffCls = diff === 0 ? '' : 'off';
+      html += '<div class="clcard">' +
+        '<div class="clhead"><b>' + esc(c.name || c.user) + '</b><span>' + c.count + ' طلب</span>' +
+        '<span class="cltot">' + (Number(c.dayTotal) || 0) + ' ج.م</span></div>' +
+        '<div class="spl" style="margin:6px 0">' +
+          '<div class="r"><span>إجمالي اليوم</span><span>' + (Number(c.dayTotal) || 0) + ' ج.م</span></div>' +
+          '<div class="r"><span>اترحّل</span><span>' + (Number(c.transferred) || 0) + ' ج.م</span></div>' +
+          '<div class="r"><span>في الخزنة دلوقتي</span><span>' + (Number(c.till) || 0) + ' ج.م</span></div>' +
+          '<div class="r ' + diffCls + '"><span>الفرق</span><span>' + diffTxt + ' ج.م</span></div>' +
+        '</div>';
+      if ((Number(c.till) || 0) > 0) {
+        html += '<div class="tacts"><button data-pay="' + esc(c.user) + '" data-amt="' + (Number(c.till) || 0) + '">رحّل ' + (Number(c.till) || 0) + ' ج.م</button></div>';
+      } else {
+        html += '<div class="clsum">مفيش فلوس في الخزنة تتحوّل</div>';
+      }
+      (c.closes || []).forEach(function (cl) {
+        html += '<div class="accrow"><span class="id">' + esc(cl.id) + '</span>' +
+          '<span class="grow">شيفت · ' + cl.total + ' ج.م · صافي ' + cl.net + ' · ' + esc(cl.status) + '</span>' +
+          '<span class="tot">' + (cl.done ? ('اتحوّل ' + cl.moved) : 'لسه') + '</span></div>';
+      });
+      html += '</div>';
+    });
+    html += '<div class="tcard"><span class="grow">خزنة الأدمن</span><span class="bal">' + (Number(TRD.admin) || 0) + ' ج.م</span></div>';
+    $('trbody').innerHTML = html;
+  }
+  $('trbody').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-pay]'); if (!b) return;
+    var user = b.dataset.pay, amt = Number(b.dataset.amt) || 0;
+    if (!amt) return;
+    b.disabled = true;
+    post({ action: 'settlepay', token: TOKEN, user: user, amount: amt }).then(function (r) {
+      if (!r || !r.ok) { b.disabled = false; say('مش قادر أأرّحل', r && r.error === 'money' ? 'الفلوس في الخزنة أقل من المبلغ' : 'حاول تاني'); return; }
+      loadTrans();
+    }).catch(function () { b.disabled = false; say('النت قطع', 'الترحيل ما تمّش'); });
+  });
+  $('trprev').addEventListener('click', function () {
+    var d = new Date((TRDAY || clStr(new Date())) + 'T00:00:00'); d.setDate(d.getDate() - 1); loadTrans(clStr(d));
+  });
+  $('trnext').addEventListener('click', function () {
+    var d = new Date((TRDAY || clStr(new Date())) + 'T00:00:00'); d.setDate(d.getDate() + 1); loadTrans(clStr(d));
+  });
+  $('trday').addEventListener('change', function () { if ($('trday').value) loadTrans($('trday').value); });
 
   /* ---------- سجلات الكاشيرية: day by day ---------- */
   var CLDAY = '', CLLIST = null, CLNAMES = {};
