@@ -290,7 +290,8 @@ function rows_() {
       id: r[1], type: normType_(r[2]), table: r[3], name: r[4], phone: r[5], address: r[6],
       items: r[7], total: r[8], note: r[9], status: normStatus_(r[10]), cancelledAt: r[12] || '', cashier: r[13] || '',
       place: r[14] || '', fee: Number(r[15]) || 0, refunds: r[16] || '',
-      coupon: r[17] || '', discount: Number(r[18]) || 0, rider: r[20] || '', riderPaid: r[21] || '' });
+      coupon: r[17] || '', discount: Number(r[18]) || 0, rider: r[20] || '', riderPaid: r[21] || '',
+      pay: String(r[22] || '') || (String(r[10] || '') === 'سداد' ? 'كاش' : '') });
   }
   return out;
 }
@@ -372,8 +373,14 @@ function setStatus_(d) {
   } else {
     sh.getRange(row, 13).setValue('');
   }
+  var PAYS = { 'كاش': 1, 'انستاباي': 1, 'فيزا': 1, 'محفظة': 1 };
+  if (status === 'سداد') {
+    var pay = String(d.pay || '').trim() || 'كاش';
+    if (!PAYS[pay]) return { ok: false, error: 'pay' };
+    sh.getRange(row, 23).setNumberFormat('@').setValue(pay);
+  }
   sh.getRange(row, 11).setValue(status);
-  return { ok: true, cancelledAt: stamp };
+  return { ok: true, cancelledAt: stamp, pay: status === 'سداد' ? String(sh.getRange(row, 23).getValue() || 'كاش') : '' };
 }
 
 /* ---------- cancel password (server-side only) ---------- */
@@ -689,17 +696,19 @@ function sumFor_(user, from, to) {
     if (isCancel_(o.status)) canc.push(o); else live.push(o);
   });
   var byType = { 'صالة': { n: 0, t: 0 }, 'تيك أواي': { n: 0, t: 0 }, 'دليفري': { n: 0, t: 0 } };
-  var total = 0, riderTotal = 0;
+  var total = 0, riderTotal = 0, cashTotal = 0;
   live.forEach(function (o) {
     var t = Number(o.total) || 0; total += t;
+    var isCash = !o.pay || o.pay === 'كاش';
+    if (isCash) cashTotal += t;
     // a delivery order that went out with a rider is his cash, not the till's
-    if (normType_(o.type) === 'دليفري' && String(o.rider || '').trim()) riderTotal += t;
+    if (isCash && normType_(o.type) === 'دليفري' && String(o.rider || '').trim()) riderTotal += t;
     var k = normType_(o.type);
     if (!byType[k]) byType[k] = { n: 0, t: 0 };
     byType[k].n++; byType[k].t += t;
   });
   var ct = 0; canc.forEach(function (o) { ct += Number(o.total) || 0; });
-  return { count: live.length, total: total, riderTotal: riderTotal, tillTotal: total - riderTotal,
+  return { count: live.length, total: total, riderTotal: riderTotal, cashTotal: cashTotal, tillTotal: cashTotal - riderTotal,
     byType: byType, cancelledCount: canc.length, cancelledTotal: ct };
 }
 function shiftInfo_(d) {
@@ -1368,20 +1377,28 @@ function settle_(d) {
       cls.push({ id: tid, total: Number(cv[i2][5]) || 0, vouchers: vsum, net: (Number(cv[i2][5]) || 0) - vsum,
         status: String(cv[i2][14] || ''), moved: moved, done: done });
     }
-    var riderHeld = 0;
+    var riderHeld = 0, cashTotal = 0;
+    var byPay = { 'كاش': 0, 'انستاباي': 0, 'فيزا': 0, 'محفظة': 0 };
     orders.forEach(function (o) {
       if (String(o.cashier || '').toLowerCase() !== u.user.toLowerCase()) return;
       if (isCancel_(o.status)) return;
+      var t2 = Number(o.total) || 0;
+      var isCash = !o.pay || o.pay === 'كاش';
+      if (isCash) cashTotal += t2;
+      var pk = o.pay || 'كاش';
+      if (byPay[pk] === undefined) byPay[pk] = 0;
+      byPay[pk] += t2;
       if (normType_(o.type) !== 'دليفري') return;
       if (!String(o.rider || '').trim()) return;
       if (String(o.riderPaid || '')) return;
-      riderHeld += Number(o.total) || 0;
+      if (!isCash) return;
+      riderHeld += t2;
     });
     var cash = treasuryFor_(u.user, u.user, 'cashier');
     var till = bal[cash.id] ? bal[cash.id].amount : 0;
     out.push({ user: u.user, name: u.name, count: cnt, paid: paid, dayTotal: dayTotal, cancelled: canc,
-      riderHeld: riderHeld, tillExpected: dayTotal - riderHeld,
-      closes: cls, transferred: transferred, till: till, diff: (dayTotal - riderHeld) - transferred });
+      byPay: byPay, cashTotal: cashTotal, riderHeld: riderHeld, tillExpected: cashTotal - riderHeld,
+      closes: cls, transferred: transferred, till: till, diff: (cashTotal - riderHeld) - transferred });
   });
   var a = adminTreasury_();
   var rc = riderCash_(from, to, false), riders = [];
@@ -1543,6 +1560,8 @@ function riderPay_(d) {
     var ts = v[i][0] instanceof Date ? v[i][0].getTime() : new Date(String(v[i][0])).getTime();
     if (ts < from || ts >= to) continue;
     if (normStatus_(v[i][10]) !== 'سداد') continue;
+    var payCell = String(v[i][22] || '').trim();
+    if (payCell && payCell !== 'كاش') continue;          // a card or wallet order has no cash for the rider
     if (String(v[i][20] || '').trim() !== name) continue;
     if (String(v[i][21] || '')) continue;
     var amt = Number(v[i][8]) || 0;
@@ -1790,8 +1809,12 @@ function report_(d) {
   });
   var cancTotal = 0; canc.forEach(function (o) { cancTotal += Number(o.total) || 0; });
   var feesTotal = 0, discTotal = 0, byCoupon = {};
+  var byPayDay = { 'كاش': 0, 'انستاباي': 0, 'فيزا': 0, 'محفظة': 0 };
   live.forEach(function (o) {
     feesTotal += Number(o.fee) || 0;
+    var pk2 = o.pay || 'كاش';
+    if (byPayDay[pk2] === undefined) byPayDay[pk2] = 0;
+    byPayDay[pk2] += Number(o.total) || 0;
     var dc = Number(o.discount) || 0;
     if (dc) {
       discTotal += dc;
@@ -1834,7 +1857,7 @@ function report_(d) {
   for (var h2 = 0; h2 < 24; h2++) if (byHour[h2].n) hourly.push({ hour: h2, n: byHour[h2].n, t: byHour[h2].t });
 
   return { ok: true, from: from, to: to,
-    summary: { count: live.length, total: total, byType: byType, feesTotal: feesTotal,
+    summary: { count: live.length, total: total, byType: byType, feesTotal: feesTotal, byPay: byPayDay,
       discountsTotal: discTotal, itemsTotal: total - feesTotal + discTotal,
       cancelledCount: canc.length, cancelledTotal: cancTotal,
       returnsTotal: retTotal, net: total - retTotal },
