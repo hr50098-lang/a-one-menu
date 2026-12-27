@@ -907,6 +907,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       }
     }
     $('tillfields').innerHTML = f;
+    // the fee comes from the place select that was just built, so the total is right on the first render
+    $('tilltotal').textContent = (total + placeFee((($('tplace') || {}).value) || '')) + ' ج.م';
   }
   function placeFee(name) {
     if (!name) return 0;
