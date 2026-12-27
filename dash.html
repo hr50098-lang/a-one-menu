@@ -773,8 +773,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       });
     });
     $('tillitems').innerHTML = out.length ? out.map(function (it) {
-      return '<div class="titem" data-n="' + esc(it.name) + '" data-p="' + esc(it.price) + '">' +
-        '<div class="n">' + esc(it.name) + '</div><div class="p">' + esc(it.price) + ' ج.م</div></div>';
+      var label = it.name + (it.desc ? ' · ' + it.desc : '');
+      return '<div class="titem" data-n="' + esc(label) + '" data-p="' + esc(it.price) + '">' +
+        '<div class="n">' + esc(it.name) + '</div>' +
+        (it.desc ? '<div class="d" style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:2px">' + esc(it.desc) + '</div>' : '') +
+        '<div class="p">' + esc(it.price) + ' ج.م</div></div>';
     }).join('') : '<div class="titem">مفيش نتايج</div>';
   }
   function tillAdd(name, price) {
