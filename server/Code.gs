@@ -76,7 +76,6 @@ function doPost(e) {
     if (a === 'closes') return json_(closesList_(d));
     if (a === 'closeorders') return json_(closeOrders_(d));
     if (a === 'cdel') return json_(cdel_(d));
-    if (a === 'fixtreas') return json_(fixTreas_(d));
     if (a === 'refund') return json_(refund_(d));
     if (a === 'backup') return json_(backupNow_(d));
     if (a === 'backuplist') return json_(backupList_(d));
@@ -99,7 +98,7 @@ function doPost(e) {
     if (a === 'cadd') return json_(cadd_(d));
     if (a === 'cstop') return json_(cstop_(d));
     if (a === 'ccheck') return json_(ccheck_(d));
-    if (a === 'cdel') return json_(cdel_(d));
+    if (a === 'ccdel') return json_(couponDel_(d));
     if (a === 'fixtreas') return json_(fixTreas_(d));
     if (a === 'voucher') return json_(voucher_(d));
     if (a === 'reverse') return json_(reverse_(d));
@@ -1482,7 +1481,7 @@ function cstop_(d) {
   coupons_().getRange(c.row, 8).setValue(d.on === false || d.on === 'false' ? 'x' : 'on');
   return { ok: true, code: c.code };
 }
-function cdel_(d) {
+function couponDel_(d) {
   var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
   var c = couponFind_(d.code);
   if (!c) return { ok: false, error: 'none' };
