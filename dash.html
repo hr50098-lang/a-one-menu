@@ -113,8 +113,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   @page{margin:6mm}
 }
 
-  .views{display:flex;gap:8px;margin:10px 0 4px}
-  .views button{flex:1;padding:11px 0;border-radius:12px;border:1px solid var(--line);background:#141009;
+  .views{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+  .views button{flex:1 1 90px;padding:11px 0;border-radius:12px;border:1px solid var(--line);background:#141009;
     color:var(--gold-l);font:800 14px/1 inherit;font-family:inherit}
   .views button.on{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
   .accbtns{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 10px}
@@ -145,7 +145,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   .accrow button{padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:#0B0A08;
     color:var(--gold-l);font:700 11.5px/1 inherit;font-family:inherit}
   .accrow.cx{opacity:.55}
-  @media(min-width:760px){ .views{max-width:420px} .accbtns button{font-size:13.5px} }
+  @media(min-width:760px){ .views{max-width:560px} .accbtns button{font-size:13.5px} }
 
   .cxmodal{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:60;padding:20px}
   .cxmodal.on{display:flex}
