@@ -267,8 +267,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       <div class="tabs" id="tabs">
         <button data-f="all" class="on">الكل <span class="n" id="n-all">0</span></button>
         <button data-f="جديد">جديد <span class="n" id="n-جديد">0</span></button>
-        <button data-f="بيتحضر">بيتحضر <span class="n" id="n-بيتحضر">0</span></button>
-        <button data-f="خلص">خلص <span class="n" id="n-خلص">0</span></button>
+        <button data-f="استلام">استلام <span class="n" id="n-استلام">0</span></button>
+        <button data-f="سداد">سداد <span class="n" id="n-سداد">0</span></button>
         <button data-f="اتلغى">اتلغى <span class="n" id="n-اتلغى">0</span></button>
       </div>
     </div>
@@ -469,12 +469,17 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   }
 
   /* ---------- render ---------- */
-  var SCLS = { 'جديد': 's-new', 'بيتحضر': 's-prep', 'خلص': 's-done', 'اتلغى': 's-cancel' };
+  var SCLS = { 'جديد': 's-new', 'استلام': 's-prep', 'سداد': 's-done', 'اتلغى': 's-cancel' };
   var TCLS = { 'صالة': 'dine', 'استلام': 'pickup', 'دليفري': 'delivery' };
-  function statusOf(o) { return o.status || 'جديد'; }
+  function statusOf(o) {
+    var v = String((o && o.status) || 'جديد');
+    if (v === 'خلص') return 'سداد';
+    if (v === 'بيتحضر') return 'استلام';
+    return v;
+  }
 
   function render() {
-    var counts = { all: ORDERS.length, 'جديد': 0, 'بيتحضر': 0, 'خلص': 0, 'اتلغى': 0 };
+    var counts = { all: ORDERS.length, 'جديد': 0, 'استلام': 0, 'سداد': 0, 'اتلغى': 0 };
     ORDERS.forEach(function (o) { var s = statusOf(o); counts[s] = (counts[s] || 0) + 1; });
     Object.keys(counts).forEach(function (k) { var el = $('n-' + k); if (el) el.textContent = counts[k]; });
 
@@ -504,10 +509,12 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<div class="tot"><span>الإجمالي</span><b>' + (Number(o.total) || 0) + ' ج.م</b>' +
           '<span class="status ' + (SCLS[s] || 's-new') + '">' + esc(s) + '</span></div>' +
         '<div class="acts">' +
-          (ISADMIN ? ['جديد', 'بيتحضر', 'خلص', 'اتلغى'] : ['جديد', 'بيتحضر', 'خلص']).map(function (st) {
-            return '<button data-st="' + st + '" data-row="' + o.row + '"' + (st === s ? ' class="on"' : '') + '>' + st + '</button>';
-          }).join('') +
+          '<button data-st="استلام" data-row="' + o.row + '"' + (s === 'استلام' ? ' class="on"' : '') +
+            (s === 'سداد' || s === 'اتلغى' ? ' disabled' : '') + '>استلام</button>' +
+          '<button data-st="سداد" data-row="' + o.row + '"' + (s === 'سداد' ? ' class="on"' : '') +
+            (s === 'سداد' || s === 'اتلغى' ? ' disabled' : '') + '>سداد</button>' +
           '<button data-print="' + o.row + '">طباعة</button>' +
+          (ISADMIN ? '<button class="ghost" data-st="اتلغى" data-row="' + o.row + '"' + (s === 'اتلغى' ? ' class="on"' : '') + '>إلغاء</button>' : '') +
           (ISADMIN ? '<button class="ghost" data-del="' + o.row + '">حذف</button>' : '') +
         '</div>' +
       '</div>';
@@ -655,7 +662,15 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       if (st === 'اتلغى') { openCancel(row); return; }
       var body = { action: 'status', key: KEY, token: TOKEN, row: row, status: st };
       post(body).then(function (res) {
-        if (res && res.ok) { ORDERS.forEach(function (o) { if (o.row === row) { o.status = st; if (res.cancelledAt) o.cancelledAt = res.cancelledAt; } }); render(); }
+        if (res && res.ok) {
+          ORDERS.forEach(function (o) { if (o.row === row) { o.status = st; if (res.cancelledAt) o.cancelledAt = res.cancelledAt; } });
+          render();
+          // استلام sends the order to the kitchen: it prints the moment it is received
+          if (st === 'استلام') {
+            var ord = ORDERS.filter(function (o) { return o.row === row; })[0];
+            if (ord) doPrint(ord, '80');
+          }
+        }
         else if (res && res.error === 'pw') say('الباسورد غلط. الطلب زي ما هو.');
         else if (res && res.error === 'nopw') say('مفيش باسورد إلغاء متظبط. ظبطه من صفحة التعديل.');
         else say('مش قادر أغيّر الحالة.');
@@ -1226,7 +1241,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         post({ action: 'shiftclose', token: TOKEN, user: who2 }).then(function (r) {
           if (r && r.ok) { say('اتقفل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م اتحولوا لخزنة الأدمن', 'تم التقفيل'); loadTreas(); }
           else if (r && r.error === 'noshift') say('مفيش شيفت مفتوح للخزنة دي');
-          else if (r && r.error === 'open') say('فيه ' + r.count + ' أوردر لسه متسلمش. اقفلهم الأول (خلص أو اتلغى).', 'مش هينفع نقفل');
+          else if (r && r.error === 'open') say('فيه ' + r.count + ' أوردر لسه متسلمش. اقفلهم الأول (سداد أو إلغاء).', 'مش هينفع نقفل');
           else say('مش قادر أقفل الشيفت');
         }).catch(function () { say('النت قطع'); });
       });
