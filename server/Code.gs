@@ -163,13 +163,14 @@ function menutest_(d) {
 }
 function menuset_(d) {
   if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
-  var map = null;
+  var map = null, cmap = null;
   if (d.menu && d.menu.sections) {
-    map = {};
+    map = {}; cmap = {};
     (d.menu.sections || []).forEach(function (s) {
       (s.items || []).forEach(function (it) {
         var full = String(it.name || '') + (it.desc ? ' — ' + it.desc : '');
         map[full] = Number(it.price) || 0;
+        if (it.cost !== undefined && it.cost !== '') cmap[full] = Number(it.cost) || 0;
       });
     });
   } else if (d.prices && typeof d.prices === 'object') {
@@ -179,6 +180,7 @@ function menuset_(d) {
   var n = Object.keys(map).length;
   if (!n) return { ok: false, error: 'empty' };
   PropertiesService.getScriptProperties().setProperty('MENU_PRICES', JSON.stringify(map));
+  if (cmap) PropertiesService.getScriptProperties().setProperty('MENU_COSTS', JSON.stringify(cmap));
   try { CacheService.getScriptCache().remove('menu_prices'); } catch (e) {}
   return { ok: true, items: n };
 }
@@ -1379,6 +1381,7 @@ function report_(d) {
     });
   });
   var cancTotal = 0; canc.forEach(function (o) { cancTotal += Number(o.total) || 0; });
+  var feesTotal = 0; live.forEach(function (o) { feesTotal += Number(o.fee) || 0; });
 
   // returns: the money movements, so the figure matches الترحيل and the cashier's till
   var mv = movSheet_().getDataRange().getValues();
@@ -1413,7 +1416,8 @@ function report_(d) {
   for (var h2 = 0; h2 < 24; h2++) if (byHour[h2].n) hourly.push({ hour: h2, n: byHour[h2].n, t: byHour[h2].t });
 
   return { ok: true, from: from, to: to,
-    summary: { count: live.length, total: total, byType: byType, cancelledCount: canc.length, cancelledTotal: cancTotal,
+    summary: { count: live.length, total: total, byType: byType, feesTotal: feesTotal,
+      itemsTotal: total - feesTotal, cancelledCount: canc.length, cancelledTotal: cancTotal,
       returnsTotal: retTotal, net: total - retTotal },
     cashiers: cashiers, items: items, itemsByQty: byQty, hourly: hourly,
     cancelled: canc.map(function (o) { return { id: o.id, time: o.time, type: normType_(o.type), total: Number(o.total) || 0, cashier: o.cashier || '', who: (o.name || '') }; }),
