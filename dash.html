@@ -710,6 +710,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   function loginAs(user, pw) {
     $('gateerr').textContent = '';
     return post({ action: 'login', user: user, pw: pw }).then(function (r) {
+      if (r && r.error === 'shift') {
+        $('gateerr').textContent = 'فيه شيفت مفتوح على خزنة ' + (r.holder || '') + ' (' + (r.by || '') + '). المدير لازم يقفله الأول.';
+        return false;
+      }
       if (!r || !r.ok) { $('gateerr').textContent = 'الباسورد مش صح.'; return false; }
       TOKEN = r.token; ME = { user: r.user, name: r.name, role: r.role }; ISADMIN = (r.role === 'admin');
       try { localStorage.setItem(LS_TOKEN, TOKEN); } catch (e) {}
