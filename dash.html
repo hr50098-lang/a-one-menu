@@ -249,7 +249,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <img src="photos/logo.webp" alt="A-ONE">
         <h1>الطلبات</h1>
         <span class="dot" id="dot" title="متصل"></span>
-        <a class="ic" href="edit.html" style="text-decoration:none;display:inline-block;padding:7px 10px;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:10px;color:var(--gold-l)">تعديل المنيو</a>
+        <a class="ic" id="editlink" href="edit.html" style="text-decoration:none;display:inline-block;padding:7px 10px;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:10px;color:var(--gold-l)">تعديل المنيو</a>
         <button class="ic" id="soundbtn">الجرس: شغال</button>
         <span id="who" style="font-size:12px;font-weight:800;color:var(--gold-l);padding:0 6px"></span>
         <button class="ic" id="shiftbtn" style="display:none">بدء شيفت</button>
@@ -583,7 +583,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('gate').style.display = 'none';
     $('app').style.display = '';
     $('soundbtn').textContent = SOUND ? 'الجرس: شغال' : 'الجرس: مقفول';
-    if (!ISADMIN) { $('vplaces').style.display = 'none'; $('vt').style.display = 'none'; }
+    if (!ISADMIN) { $('vplaces').style.display = 'none'; $('vt').style.display = 'none'; $('editlink').style.display = 'none'; }
     loadPlaces();
     if (!MENU) fetch('menu.json').then(function (r) { return r.json(); }).then(function (m) { MENU = m; }).catch(function () {});
     startPolling();
