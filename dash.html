@@ -340,6 +340,19 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 </div>
 
 
+<div class="cxmodal" id="rfmodal">
+  <div class="cxbox">
+    <h3>مرتجع</h3>
+    <input id="rfamt" type="number" inputmode="numeric" placeholder="المبلغ">
+    <div class="cxwhy" id="rfwhy">
+      <button data-r="عيب في الأوردر">عيب في الأوردر</button>
+      <button data-r="العميل رجع الطلب">العميل رجع الطلب</button>
+    </div>
+    <div class="cxerr" id="rferr"></div>
+    <div class="cxbtns"><button id="rfok">تأكيد المرتجع</button><button id="rfback">رجوع</button></div>
+  </div>
+</div>
+
 <div class="till" id="till">
   <div class="tillbox">
     <div class="tilltop">
@@ -506,6 +519,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         (o.note ? '<div class="who" style="color:var(--muted)">ملاحظات: ' + esc(o.note) + '</div>' : '') +
         '<div class="items">' + lines + '</div>' +
         (Number(o.fee) > 0 ? '<div class="items"><div><span class="q">+</span><span>دليفري</span><span class="p">' + Number(o.fee) + ' ج.م</span></div></div>' : '') +
+        (o.refunds ? '<div class="who" style="color:var(--muted)">مرتجع: ' + esc(o.refunds) + '</div>' : '') +
         '<div class="tot"><span>الإجمالي</span><b>' + (Number(o.total) || 0) + ' ج.م</b>' +
           '<span class="status ' + (SCLS[s] || 's-new') + '">' + esc(s) + '</span></div>' +
         '<div class="acts">' +
@@ -514,6 +528,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
           '<button data-st="سداد" data-row="' + o.row + '"' + (s === 'سداد' ? ' class="on"' : '') +
             (s === 'سداد' || s === 'اتلغى' ? ' disabled' : '') + '>سداد</button>' +
           '<button data-print="' + o.row + '">طباعة</button>' +
+          (ISADMIN && s === 'سداد' ? '<button class="ghost" data-rf="' + o.row + '">مرتجع</button>' : '') +
           (ISADMIN ? '<button class="ghost" data-st="اتلغى" data-row="' + o.row + '"' + (s === 'اتلغى' ? ' class="on"' : '') + '>إلغاء</button>' : '') +
           (ISADMIN ? '<button class="ghost" data-del="' + o.row + '">حذف</button>' : '') +
         '</div>' +
@@ -677,6 +692,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       }).catch(function () { say('النت قطع.'); });
       return;
     }
+    if (t.dataset.rf) {
+      openRefund(Number(t.dataset.rf));
+      return;
+    }
     if (t.dataset.print) {
       var r = Number(t.dataset.print);
       PRINTING = ORDERS.filter(function (o) { return o.row === r; })[0];
@@ -739,6 +758,39 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   /* ---------- cancel with password ---------- */
   var CXROW = null;
   var CXWHY = '';
+  var RFROW = 0, RFWHY = '';
+  function openRefund(row) {
+    if (!ISADMIN) return;
+    RFROW = row; RFWHY = '';
+    var o = ORDERS.filter(function (x) { return x.row === row; })[0];
+    $('rfamt').value = o ? (Number(o.total) || '') : '';
+    $('rferr').textContent = '';
+    [].slice.call($('rfwhy').children).forEach(function (x) { x.classList.remove('on'); });
+    $('rfmodal').classList.add('on');
+  }
+  function closeRefund() { $('rfmodal').classList.remove('on'); RFROW = 0; }
+  $('rfwhy').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-r]'); if (!b) return;
+    RFWHY = b.dataset.r;
+    [].slice.call($('rfwhy').children).forEach(function (x) { x.classList.toggle('on', x === b); });
+  });
+  $('rfback').addEventListener('click', closeRefund);
+  $('rfok').addEventListener('click', function () {
+    var amt = Number($('rfamt').value);
+    if (!amt || amt <= 0) { $('rferr').textContent = 'اكتب المبلغ'; return; }
+    post({ action: 'refund', token: TOKEN, row: RFROW, amount: amt, reason: RFWHY }).then(function (r) {
+      if (r && r.ok) {
+        var o = ORDERS.filter(function (x) { return x.row === RFROW; })[0];
+        if (o) o.refunds = (o.refunds ? o.refunds + ' | ' : '') + amt + ' ج.م' + (RFWHY ? ' · ' + RFWHY : '');
+        closeRefund(); render();
+      }
+      else if (r && r.error === 'money') $('rferr').textContent = 'مفيش فلوس كفاية في خزنة الأدمن';
+      else if (r && r.error === 'amount') $('rferr').textContent = 'المبلغ أكبر من الأوردر';
+      else if (r && r.error === 'state') $('rferr').textContent = 'المرتجع بعد السداد بس';
+      else $('rferr').textContent = 'مش قادر أعمل مرتجع';
+    }).catch(function () { $('rferr').textContent = 'النت قطع'; });
+  });
+
   function openCancel(row) {
     CXROW = row; CXWHY = '';
     [].slice.call($('cxwhy').children).forEach(function (b) { b.classList.remove('on'); });
