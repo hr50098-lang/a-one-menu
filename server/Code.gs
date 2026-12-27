@@ -91,6 +91,8 @@ function doPost(e) {
     if (a === 'shopset') return json_(shopSet_(d));
     if (a === 'mycash') return json_(cashierTreasury_(d));
     if (a === 'transfer') return json_(transfer_(d));
+    if (a === 'settle') return json_(settle_(d));
+    if (a === 'settlepay') return json_(settlePay_(d));
     if (a === 'voucher') return json_(voucher_(d));
     if (a === 'reverse') return json_(reverse_(d));
     if (a === 'stats') return json_(stats_(d));
@@ -1276,6 +1278,72 @@ function shopState_() {
 
 
 var BRIDGE_KEY = 'bk_bxZEszJdIv2aloNMdMA7CSZKGbdP5Hg-';
+/* ---------- الترحيل: the day, per cashier, and what actually moved ---------- */
+function settle_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var from = Number(d.from || 0), to = Number(d.to || 0);
+  if (!from || !to) return { ok: false, error: 'range' };
+  var bal = balances_();
+  var users = [], uv = users_().getDataRange().getValues();
+  for (var i = 1; i < uv.length; i++) {
+    if (String(uv[i][5]) === 'x') continue;
+    if (String(uv[i][2]) !== 'cashier') continue;
+    users.push({ user: String(uv[i][0]), name: String(uv[i][1]) });
+  }
+  var orders = rows_().filter(function (o) { return o.ts >= from && o.ts < to; });
+  var cv = closes_().getDataRange().getValues();
+  var mv = movSheet_().getDataRange().getValues();
+  var out = [];
+  users.forEach(function (u) {
+    var dayTotal = 0, cnt = 0, canc = 0, paid = 0;
+    orders.forEach(function (o) {
+      if (String(o.cashier || '').toLowerCase() !== u.user.toLowerCase()) return;
+      var t = Number(o.total) || 0;
+      if (isCancel_(o.status)) { canc += t; return; }
+      cnt++; dayTotal += t;
+      if (String(o.status || '') === 'سداد') paid += t;
+    });
+    var cls = [], transferred = 0;
+    for (var i2 = 1; i2 < cv.length; i2++) {
+      if (String(cv[i2][1]).toLowerCase() !== u.user.toLowerCase()) continue;
+      var cto = cv[i2][3] ? new Date(cv[i2][3]).getTime() : 0;
+      if (cto < from || cto >= to) continue;
+      var tid = String(cv[i2][0]), moved = 0, done = false;
+      for (var j = 1; j < mv.length; j++) {
+        if (String(mv[j][5]) !== tid) continue;
+        if (String(mv[j][1]) === 'transfer') { moved += Number(mv[j][4]) || 0; done = true; }
+      }
+      var vou = vouchersFor_(treasuryFor_(u.user, u.user, 'cashier').id, cv[i2][2] ? new Date(cv[i2][2]).getTime() : 0, Date.now());
+      var vsum = 0; vou.forEach(function (x) { vsum += Number(x.amount) || 0; });
+      transferred += moved;
+      cls.push({ id: tid, total: Number(cv[i2][5]) || 0, vouchers: vsum, net: (Number(cv[i2][5]) || 0) - vsum,
+        status: String(cv[i2][14] || ''), moved: moved, done: done });
+    }
+    var cash = treasuryFor_(u.user, u.user, 'cashier');
+    var till = bal[cash.id] ? bal[cash.id].amount : 0;
+    out.push({ user: u.user, name: u.name, count: cnt, paid: paid, dayTotal: dayTotal, cancelled: canc,
+      closes: cls, transferred: transferred, till: till, diff: dayTotal - transferred });
+  });
+  var a = adminTreasury_();
+  return { ok: true, from: from, to: to, cashiers: out, admin: bal[a.id] ? bal[a.id].amount : 0 };
+}
+function settlePay_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var user = String(d.user || '');
+  var cu = findUser_(user);
+  if (!cu || String(cu.role) !== 'cashier') return { ok: false, error: 'user' };
+  var cash = treasuryFor_(String(cu.user), String(cu.user), 'cashier');
+  var adm = adminTreasury_();
+  var bal = balances_();
+  var have = bal[cash.id] ? bal[cash.id].amount : 0;
+  var amt = (d.amount === undefined || d.amount === '' || d.amount === null) ? have : Number(d.amount);
+  if (!isFinite(amt) || amt <= 0) return { ok: false, error: 'amount' };
+  if (amt > have) return { ok: false, error: 'money', have: have };
+  var ref = 'S' + Date.now();
+  post_('transfer', cash.id, adm.id, amt, ref, 'ترحيل ' + String(cu.name || cu.user), w.name || w.user);
+  return { ok: true, moved: amt, ref: ref, left: have - amt };
+}
+
 function bridgeOk_(d) { return String(d.bk || '') === BRIDGE_KEY; }
 function blobSheet_() {
   var ss = ss_();
