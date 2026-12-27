@@ -143,7 +143,10 @@ function doPost(e) {
 }
 
 function itemsText_(items) {
-  return (items || []).map(function (i) { return i.qty + '× ' + i.name + ' = ' + (i.qty * i.price); }).join(' | ');
+  return (items || []).map(function (i) {
+    var op = (i.opts && i.opts.length) ? ' (' + i.opts.map(function (o) { return o.n; }).join(', ') + ')' : '';
+    return i.qty + '× ' + i.name + op + ' = ' + (i.qty * i.price);
+  }).join(' | ');
 }
 
 function menuPrices_() {
@@ -180,13 +183,23 @@ function menutest_(d) {
 function menuset_(d) {
   if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
   var map = null, cmap = null;
+  var omap = null;
   if (d.menu && d.menu.sections) {
-    map = {}; cmap = {};
+    map = {}; cmap = {}; omap = {};
     (d.menu.sections || []).forEach(function (s) {
       (s.items || []).forEach(function (it) {
         var full = String(it.name || '') + (it.desc ? ' — ' + it.desc : '');
         map[full] = Number(it.price) || 0;
         if (it.cost !== undefined && it.cost !== '') cmap[full] = Number(it.cost) || 0;
+        if (it.opts && it.opts.length) {
+          var list = [];
+          it.opts.forEach(function (o) {
+            var nm = String((o && (o.n || o.name)) || '').trim();
+            if (!nm) return;
+            list.push({ n: nm, p: Number(o.p || o.price) || 0 });
+          });
+          if (list.length) omap[full] = list;
+        }
       });
     });
   } else if (d.prices && typeof d.prices === 'object') {
@@ -197,22 +210,44 @@ function menuset_(d) {
   if (!n) return { ok: false, error: 'empty' };
   PropertiesService.getScriptProperties().setProperty('MENU_PRICES', JSON.stringify(map));
   if (cmap) PropertiesService.getScriptProperties().setProperty('MENU_COSTS', JSON.stringify(cmap));
+  if (omap) PropertiesService.getScriptProperties().setProperty('MENU_OPTS', JSON.stringify(omap));
   try { CacheService.getScriptCache().remove('menu_prices'); } catch (e) {}
   return { ok: true, items: n };
+}
+function menuOpts_() {
+  try {
+    var s0 = PropertiesService.getScriptProperties().getProperty('MENU_OPTS');
+    if (s0) return JSON.parse(s0);
+  } catch (e) {}
+  return {};
 }
 function priceItems_(items) {
   var prices = menuPrices_();
   if (!prices) return { ok: false, error: 'menu' };
-  var out = [], sum = 0, bad = [];
+  var optsMap = menuOpts_();
+  var out = [], sum = 0, bad = [], badOpts = [];
   (items || []).forEach(function (i) {
     var nm = String(i.name || '');
     var q = Math.floor(Number(i.qty) || 0);
     if (q <= 0) return;
     if (!(nm in prices)) { bad.push(nm); return; }
-    out.push({ name: nm, qty: q, price: prices[nm] });
-    sum += q * prices[nm];
+    var base = Number(prices[nm]) || 0;
+    var chosen = [], add = 0, okOpts = true;
+    var avail = optsMap[nm] || [];
+    (i.opts || []).forEach(function (o) {
+      var want = String(o && o.n ? o.n : o || '');
+      var hit = null;
+      for (var k = 0; k < avail.length; k++) if (String(avail[k].n) === want) { hit = avail[k]; break; }
+      if (!hit) { okOpts = false; return; }
+      chosen.push({ n: String(hit.n), p: Number(hit.p) || 0 });
+      add += Number(hit.p) || 0;
+    });
+    if (!okOpts) { badOpts.push(nm); return; }
+    out.push({ name: nm, qty: q, base: base, price: base + add, opts: chosen });
+    sum += q * (base + add);
   });
   if (bad.length) return { ok: false, error: 'item', items: bad };
+  if (badOpts.length) return { ok: false, error: 'opt', items: badOpts };
   if (!out.length) return { ok: false, error: 'item', items: [] };
   return { ok: true, items: out, sum: sum };
 }
@@ -1802,7 +1837,7 @@ function report_(d) {
     String(o.items || '').split('|').forEach(function (part) {
       var m = part.match(/(\d+)\s*×\s*(.+?)\s*=\s*(\d+)/);
       if (!m) return;
-      var nm = String(m[2]).trim(), q = Number(m[1]) || 0, v = Number(m[3]) || 0;
+      var nm = String(m[2]).trim().replace(/\s*\([^)]*\)\s*$/, ''), q = Number(m[1]) || 0, v = Number(m[3]) || 0;
       if (!byItem[nm]) byItem[nm] = { name: nm, qty: 0, value: 0 };
       byItem[nm].qty += q; byItem[nm].value += v;
     });
