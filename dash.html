@@ -776,7 +776,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('gateerr').textContent = '';
     return post({ action: 'login', user: user, pw: pw }).then(function (r) {
       if (r && r.error === 'shift') {
-        $('gateerr').textContent = 'فيه شيفت مفتوح على خزنة ' + (r.holder || '') + ' (' + (r.by || '') + '). المدير لازم يقفله الأول.';
+        $('gateerr').textContent = 'فيه شيفت مفتوح على خزنة ' + (r.holder || '') + ' (' + (r.by || '') + '). المدير لازم يترحّله الأول.';
         return false;
       }
       if (!r || !r.ok) { $('gateerr').textContent = 'الباسورد مش صح.'; return false; }
@@ -1111,10 +1111,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   }
   function shiftTap() {
     if (SHIFT && SHIFT.open) {
-      ask('تقفيل الشيفت؟', 'تقفيل شيفت', function () {
+      ask('ترحيل الشيفت؟', 'ترحيل شيفت', function () {
         post({ action: 'shiftclose', token: TOKEN }).then(function (r) {
-          if (r && r.ok) { say('اتقفل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م'); loadShift(); }
-          else say('مش قادر أقفل الشيفت');
+          if (r && r.ok) { say('اترحّل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م'); loadShift(); }
+          else say('مش قادر أأرّحل الشيفت');
         }).catch(function () { say('النت قطع'); });
       });
       return;
@@ -1168,7 +1168,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('closelist').style.display = '';
     $('closelist').innerHTML = '<div class="tcard">بيتحمّل…</div>';
     post({ action: 'closes', token: TOKEN }).then(function (r) {
-      if (!r || !r.ok) { $('closelist').innerHTML = '<div class="tcard">مش قادر أجيب الشيفتات</div>'; return; }
+      if (!r || !r.ok) { $('closelist').innerHTML = '<div class="tcard">مش قادر أجيب الترحيلات</div>'; return; }
       var list = (r.closes || []).slice().reverse();
       $('closelist').innerHTML = list.length ? list.map(function (c) {
         return '<div class="tcard">' +
@@ -1179,7 +1179,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
           '<button data-cd="' + esc(c.id) + '">التفاصيل</button>' +
           ((Number(c.count) === 0 && Number(c.total) === 0) ? '<button data-cl2="' + esc(c.id) + '">حذف</button>' : '') +
         '</div>';
-      }).join('') : '<div class="tcard">مفيش شيفتات مقفولة</div>';
+      }).join('') : '<div class="tcard">مفيش شيفتات مترحّلة</div>';
     }).catch(function () { $('closelist').innerHTML = '<div class="tcard">النت قطع</div>'; });
   }
   function loadCloseDetail(id) {
@@ -1333,7 +1333,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
           '<span class="grow">' + esc(t.name || '') + (t.active ? '' : ' <span class="off">(موقوفة)</span>') + '</span>' +
           '<span class="bal">' + t.balance + ' ج.م</span>' +
           '<span style="color:var(--muted)">' + (t.shiftOpen ? 'شيفت مفتوح' : 'مفيش شيفت') + '</span>' +
-          (t.shiftOpen ? '<button data-cl="' + esc(t.user) + '" style="border-color:var(--gold);color:var(--gold-l)">تقفيل شيفت</button>' : '') +
+          (t.shiftOpen ? '<button data-cl="' + esc(t.user) + '" style="border-color:var(--gold);color:var(--gold-l)">ترحيل شيفت</button>' : '') +
           '<button data-ed="' + esc(t.user) + '">تعديل</button>' +
           '<button data-tg="' + esc(t.user) + '" data-on="' + (t.active ? 1 : 0) + '">' + (t.active ? 'إيقاف' : 'تشغيل') + '</button>' +
           '<button data-dl="' + esc(t.user) + '">حذف</button>' +
@@ -1367,12 +1367,12 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.cl) {
       var who2 = b.dataset.cl;
-      ask('تقفيل شيفت خزنة ' + who2 + '؟ الفلوس هتتحول لخزنة الأدمن.', 'تقفيل شيفت', function () {
+      ask('ترحيل شيفت خزنة ' + who2 + '؟ الفلوس هتتحول لخزنة الأدمن.', 'ترحيل شيفت', function () {
         post({ action: 'shiftclose', token: TOKEN, user: who2 }).then(function (r) {
-          if (r && r.ok) { say('اتقفل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م اتحولوا لخزنة الأدمن', 'تم التقفيل'); loadTreas(); }
+          if (r && r.ok) { say('اترحّل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م اتحولوا لخزنة الأدمن', 'تم الترحيل'); loadTreas(); }
           else if (r && r.error === 'noshift') say('مفيش شيفت مفتوح للخزنة دي');
-          else if (r && r.error === 'open') say('فيه ' + r.count + ' أوردر لسه متسلمش. اقفلهم الأول (سداد أو إلغاء).', 'مش هينفع نقفل');
-          else say('مش قادر أقفل الشيفت');
+          else if (r && r.error === 'open') say('فيه ' + r.count + ' أوردر لسه متسلمش. اقفلهم الأول (سداد أو إلغاء).', 'مش هينفع نرحّل');
+          else say('مش قادر أأرّحل الشيفت');
         }).catch(function () { say('النت قطع'); });
       });
       return;
@@ -1475,7 +1475,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       }
       (c.closes || []).forEach(function (cl) {
         html += '<div class="accrow"><span class="id">' + esc(cl.id) + '</span>' +
-          '<span class="grow">شيفت · ' + cl.total + ' ج.م · صافي ' + cl.net + ' · ' + esc(cl.status) + '</span>' +
+          '<span class="grow">شيفت · ' + cl.total + ' ج.م · صافي ' + cl.net + ' · ' + esc(stLabel(cl.status)) + '</span>' +
           '<span class="tot">' + (cl.done ? ('اتحوّل ' + cl.moved) : 'لسه') + '</span></div>';
       });
       html += '</div>';
@@ -1508,6 +1508,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
   }
   function isCancelled(st) { return String(st || '').indexOf('لغ') >= 0; }
+  function stLabel(st) {
+    var m = { settled: 'مترحّل', pending: 'مستني الترحيل', approved: 'معتمد', rejected: 'مرفوض', open: 'مفتوح', closed: 'مقفول' };
+    var k = String(st || '').trim();
+    return m[k] || k;
+  }
   function loadClog(day) {
     if (day) CLDAY = day;
     if (!CLDAY) CLDAY = clStr(new Date());
