@@ -447,6 +447,13 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     <div class="cxbtns"><button id="payback">رجوع</button></div>
   </div>
 </div>
+<div class="cxmodal" id="optmodal">
+  <div class="cxbox">
+    <h3 id="opttitle">خيارات</h3>
+    <div id="optlist" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"></div>
+    <div class="cxbtns"><button id="optadd">أضف</button><button id="optback">رجوع</button></div>
+  </div>
+</div>
 <div class="cxmodal" id="cxmodal">
   <div class="cxbox">
     <h3>باسورد الإلغاء</h3>
@@ -1472,18 +1479,60 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<span class="p">' + esc(it.price) + ' ج.م</span></span></div>';
     }).join('') : '<div class="titem">مفيش نتايج</div>';
   }
-  function tillAdd(name, price) {
-    var l = TILL.items.filter(function (x) { return x.name === name; })[0];
-    if (l) l.qty++; else TILL.items.push({ name: name, price: Number(price) || 0, qty: 1 });
+  var OPTPICK = null, OPTSEL = [];
+  function findDish(label) {
+    var secs = (MENU && MENU.sections) || [], hit = null;
+    secs.forEach(function (x) {
+      (x.items || []).forEach(function (it) {
+        if (!hit && (String(it.name) + (it.desc ? ' · ' + it.desc : '')) === label) hit = it;
+      });
+    });
+    return hit;
+  }
+  function tillAdd(name, price, opts) {
+    var key = name + (opts && opts.length ? ' · ' + opts.join('+') : '');
+    var l = TILL.items.filter(function (x) { return x.key === key; })[0];
+    if (l) l.qty++;
+    else TILL.items.push({ key: key, name: name, price: Number(price) || 0, qty: 1, opts: opts || [] });
     renderCart();
   }
+  function openOpts(it, label) {
+    OPTPICK = { it: it, label: label };
+    OPTSEL = [];
+    $('opttitle').textContent = it.name;
+    $('optlist').innerHTML = (it.opts || []).map(function (o, i) {
+      var nm = o.n || o.name || '', pr = Number(o.p || o.price) || 0;
+      return '<button data-o="' + i + '" style="padding:12px;border-radius:11px;border:1px solid var(--line);background:#0B0A08;color:#F6F1E6;font-family:inherit;font-weight:800">' +
+        esc(nm) + (pr ? '  +' + pr : '') + '</button>';
+    }).join('');
+    $('optmodal').classList.add('on');
+  }
+  $('optlist').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-o]'); if (!b) return;
+    var i = Number(b.dataset.o);
+    var at = OPTSEL.indexOf(i);
+    if (at < 0) { OPTSEL.push(i); b.style.background = 'linear-gradient(180deg,#EFD79B,#C8A24A)'; b.style.color = '#140D02'; }
+    else { OPTSEL.splice(at, 1); b.style.background = '#0B0A08'; b.style.color = '#F6F1E6'; }
+  });
+  $('optadd').addEventListener('click', function () {
+    if (!OPTPICK) return;
+    var chosen = OPTSEL.slice().sort(function (a, b) { return a - b; }).map(function (i) {
+      var o = (OPTPICK.it.opts || [])[i] || {};
+      return String(o.n || o.name || '');
+    }).filter(Boolean);
+    var extra = 0;
+    OPTSEL.forEach(function (i) { var o = (OPTPICK.it.opts || [])[i] || {}; extra += Number(o.p || o.price) || 0; });
+    tillAdd(OPTPICK.label, (Number(OPTPICK.it.price) || 0) + extra, chosen);
+    $('optmodal').classList.remove('on'); OPTPICK = null; OPTSEL = [];
+  });
+  $('optback').addEventListener('click', function () { $('optmodal').classList.remove('on'); OPTPICK = null; OPTSEL = []; });
   function renderTill() { tillSections(); tillItems(); renderCart(); }
   function renderCart() {
     var total = 0;
     $('tilllines').innerHTML = TILL.items.length ? TILL.items.map(function (l, i) {
       total += l.qty * l.price;
       return '<div class="tline"><button data-m="' + i + '">−</button><button data-a="' + i + '">+</button>' +
-        '<span class="grow">' + esc(l.name) + ' ×' + l.qty + '</span><b>' + (l.qty * l.price) + '</b></div>';
+        '<span class="grow">' + esc(l.name) + (l.opts && l.opts.length ? ' <span style="color:#EFD79B">(' + esc(l.opts.join(' · ')) + ')</span>' : '') + ' ×' + l.qty + '</span><b>' + (l.qty * l.price) + '</b></div>';
     }).join('') : '<div class="tline" style="color:var(--muted)">—</div>';
     var fee = placeFee(($('tplace') || {}).value || '');
     $('tilltotal').textContent = (total + fee - (TILL.disc || 0)) + ' ج.م';
@@ -1531,7 +1580,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (b.disabled) return;
     b.disabled = true;                       // one order per press, even on a slow line
     var body = { action: 'order', token: TOKEN, mode: TILL.type,
-      items: TILL.items.map(function (l) { return { name: l.name, qty: l.qty, price: l.price }; }) };
+      items: TILL.items.map(function (l) { return { name: l.name, qty: l.qty, price: l.price, opts: l.opts || [] }; }) };
     if (TILL.coupon) body.coupon = TILL.coupon;
     if (TILL.type === 'dine') body.table = (($('ttable') || {}).value || '').trim();
     else {
@@ -1592,6 +1641,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   });
   $('tillitems').addEventListener('click', function (e) {
     var it = e.target.closest('.titem'); if (!it || !it.dataset.n) return;
+    var dish = findDish(it.dataset.n);
+    if (dish && dish.opts && dish.opts.length) { openOpts(dish, it.dataset.n); return; }
     tillAdd(it.dataset.n, it.dataset.p);
   });
   $('tilllines').addEventListener('click', function (e) {
