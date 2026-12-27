@@ -989,7 +989,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     var s2 = e.target.closest('button[data-cdel]');
     if (s2) {
       ask('تحذف الكود ' + s2.dataset.cdel + '؟', 'حذف كوبون', function () {
-        post({ action: 'cdel', token: TOKEN, code: s2.dataset.cdel }).then(loadCoupons);
+        post({ action: 'ccdel', token: TOKEN, code: s2.dataset.cdel }).then(loadCoupons);
       });
     }
   });
