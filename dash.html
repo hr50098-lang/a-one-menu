@@ -184,13 +184,16 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   .tillsecs button{padding:12px 20px;border-radius:999px;border:1px solid var(--line);background:#141009;
     color:var(--gold-l);font:800 15px/1 inherit;font-family:inherit;cursor:pointer}
   .tillsecs button.on{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
-  .tillitems{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;padding-bottom:8px}
-  .titem{background:#141009;border:1px solid var(--line);border-radius:16px;padding:10px;cursor:pointer;transition:border-color .12s}
-  .titem:hover{border-color:var(--gold);transform:translateY(-1px)}
-  .titem img{width:100%;height:112px;object-fit:cover;border-radius:11px;margin-bottom:9px;display:block}
-  .titem .n{font-size:15px;font-weight:900;color:#F6F1E6;line-height:1.25}
-  .titem .d{font-size:12.5px;color:var(--muted);font-weight:700;margin-top:3px;line-height:1.3}
-  .titem .p{font-size:16px;font-weight:900;color:var(--gold-l);margin-top:7px}
+  .tillitems{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;padding-bottom:8px;align-content:start}
+  .titem{background:#141009;border:1px solid var(--line);border-radius:14px;padding:8px;cursor:pointer;
+    transition:border-color .12s;display:flex;align-items:center;gap:10px;min-height:74px}
+  .titem:hover{border-color:var(--gold)}
+  .titem .th{width:58px;height:58px;flex:0 0 58px;border-radius:10px;overflow:hidden;background:#0B0A08}
+  .titem .th img{width:58px;height:58px;object-fit:cover;display:block;border-radius:10px;margin:0}
+  .titem .tx{flex:1;min-width:0}
+  .titem .n{font-size:14px;font-weight:900;color:#F6F1E6;line-height:1.3;overflow-wrap:anywhere}
+  .titem .d{font-size:11px;color:var(--muted);font-weight:700;margin-top:2px;line-height:1.3;overflow-wrap:anywhere}
+  .titem .p{font-size:15px;font-weight:900;color:var(--gold-l);margin-top:3px;white-space:nowrap}
   .tillcart{width:470px;flex:0 0 470px;background:#141009;border:1px solid var(--line);border-radius:18px;
     padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto}
   #tilllines{flex:1;overflow:auto}
@@ -216,7 +219,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   #tillok{padding:20px 0;border-radius:14px;border:0;background:linear-gradient(180deg,#EFD79B,#C8A24A);
     color:#140D02;font:900 18px/1 inherit;font-family:inherit;cursor:pointer}
   #tillok:disabled{opacity:.6}
-  @media(max-width:900px){ .tillbody{flex-direction:column} .tillcart{width:auto;flex:0 0 auto} .tillitems{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))} }
+  @media(max-width:900px){ .tillbody{flex-direction:column} .tillcart{width:auto;flex:0 0 auto} .tillitems{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))} }
 
   .tform{background:#141009;border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
   .tform b{color:var(--gold-l);font-size:14px;display:block;margin-bottom:10px}
@@ -962,10 +965,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('tillitems').innerHTML = out.length ? out.map(function (it) {
       var label = it.name + (it.desc ? ' · ' + it.desc : '');
       return '<div class="titem" data-n="' + esc(label) + '" data-p="' + esc(it.price) + '">' +
-        (it.photo ? '<img src="' + esc(it.photo) + '" alt="" style="width:100%;height:86px;object-fit:cover;border-radius:8px;margin-bottom:7px;display:block">' : '') +
-        '<div class="n">' + esc(it.name) + '</div>' +
-        (it.desc ? '<div class="d" style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:2px">' + esc(it.desc) + '</div>' : '') +
-        '<div class="p">' + esc(it.price) + ' ج.م</div></div>';
+        (it.photo ? '<span class="th"><img src="' + esc(it.photo) + '" alt=""></span>' : '<span class="th"></span>') +
+        '<span class="tx"><span class="n">' + esc(it.name) + '</span>' +
+        (it.desc ? '<span class="d">' + esc(it.desc) + '</span>' : '') +
+        '<span class="p">' + esc(it.price) + ' ج.م</span></span></div>';
     }).join('') : '<div class="titem">مفيش نتايج</div>';
   }
   function tillAdd(name, price) {
