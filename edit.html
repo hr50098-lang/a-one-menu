@@ -290,7 +290,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
       };
       el.querySelector('.additem').onclick = function () {
         if (!s.items) s.items = [];
-        s.items.push({ name: '', desc: '', price: '', photo: '' });
+        s.items.push({ name: '', desc: '', price: '', cost: '', photo: '' });
         dirty = true; renderSections();
         var cards = box.querySelectorAll('.seccard');
         if (cards[i]) cards[i].classList.add('open');
@@ -307,7 +307,9 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
         '<input class="idesc" value="' + esc(it.desc || '') + '" placeholder="وصف صغير (اختياري)">' +
         '<div class="prow">' +
           '<input class="iprice" type="text" inputmode="numeric" value="' + esc(it.price) + '" placeholder="السعر">' +
-          '<span class="cur">ج.م</span><span class="sp"></span>' +
+          '<span class="cur">ج.م</span>' +
+          '<input class="icost" type="text" inputmode="numeric" style="max-width:86px" value="' + esc(it.cost || '') + '" placeholder="التكلفة">' +
+          '<span class="sp"></span>' +
           '<button class="mini ipic">صورة</button>' +
           '<button class="mini warn idel">حذف</button>' +
         '</div>' +
@@ -323,6 +325,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
         row.querySelector('.iname').oninput = function (e) { it.name = e.target.value; dirty = true; };
         row.querySelector('.idesc').oninput = function (e) { it.desc = e.target.value; dirty = true; };
         row.querySelector('.iprice').oninput = function (e) { it.price = e.target.value.replace(/[^0-9.]/g, ''); e.target.value = it.price; dirty = true; };
+        row.querySelector('.icost').oninput = function (e) { it.cost = e.target.value.replace(/[^0-9.]/g, ''); e.target.value = it.cost; dirty = true; };
         row.querySelector('.ipic').onclick = function () {
           pickPhoto(function (dataUrl) { it._new = dataUrl; row.querySelector('.thumb').style.backgroundImage = 'url(' + dataUrl + ')'; dirty = true; });
         };
