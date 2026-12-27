@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>A-ONE — أول تشغيل</title>
+<style>
+  :root{--gold:#C8A24A;--gold2:#E7C877;--bg:#0d0a05;--ink:#F3E9D2}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:radial-gradient(1200px 700px at 50% -10%,#241a08 0%,var(--bg) 60%);color:var(--ink);
+       font-family:"Cairo",system-ui,Segoe UI,Arial,sans-serif;display:flex;align-items:center;justify-content:center;padding:32px}
+  .card{width:760px;max-width:100%;border:1px solid rgba(200,162,74,.45);border-radius:22px;padding:34px;
+        background:linear-gradient(180deg,rgba(200,162,74,.10),rgba(200,162,74,.03))}
+  h1{margin:0 0 6px;font-size:30px;color:var(--gold2)}
+  .sub{opacity:.7;font-size:15px;margin-bottom:26px}
+  .step{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-top:1px solid rgba(200,162,74,.18)}
+  .n{width:38px;height:38px;flex:0 0 38px;border-radius:50%;background:var(--gold);color:#191203;font-weight:900;
+     display:flex;align-items:center;justify-content:center;font-size:19px}
+  .t{font-size:18px;font-weight:800;margin-bottom:6px}
+  .d{font-size:14px;opacity:.72;line-height:1.7}
+  input{width:100%;padding:12px 14px;margin-top:8px;border-radius:12px;border:1px solid rgba(200,162,74,.4);
+        background:#0F0C07;color:var(--ink);font-family:inherit;font-size:15px;font-weight:700}
+  button{margin-top:26px;width:100%;padding:16px;border:0;border-radius:14px;background:linear-gradient(180deg,#E7C877,#C8A24A);
+         color:#191203;font-family:inherit;font-size:20px;font-weight:900;cursor:pointer}
+  button:disabled{opacity:.45;cursor:default}
+  .note{margin-top:14px;font-size:13px;opacity:.6;text-align:center}
+  .ok{color:#9BE3A6}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>أهلاً بيك في A-ONE</h1>
+  <div class="sub">أربع خطوات وبس، وبعدها البرنامج جاهز يشتغل على الكاشير.</div>
+
+  <div class="step">
+    <div class="n">1</div>
+    <div style="flex:1">
+      <div class="t">اسم المطعم</div>
+      <div class="d">الاسم اللي هيظهر على الشاشة وعلى الإيصال.</div>
+      <input id="shop" placeholder="مثال: مطعم النخلة">
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="n">2</div>
+    <div style="flex:1">
+      <div class="t">رابط نسخة الشيت</div>
+      <div class="d">الرابط اللي بيبدأ بـ script.google.com وبيخلص بـ exec. البرنامج بيشتغل من غيره، لكن بيه بيحفظ نسخة بره الجهاز.</div>
+      <input id="sheet" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="n">3</div>
+    <div style="flex:1">
+      <div class="t">كلمة سر المدير</div>
+      <div class="d">هي دلوقتي <b>123456</b>. غيّرها من تاب الخزن أول ما تفتح.</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="n">4</div>
+    <div style="flex:1">
+      <div class="t">الطباعة</div>
+      <div class="d">وصّل طابعة الإيصالات 80 مم، وفي أول أوردر اختارها من نافذة الطباعة مرة واحدة.</div>
+    </div>
+  </div>
+
+  <button id="go">يلا نبدأ</button>
+  <div class="note" id="note">البرنامج بيشتغل من غير نت كمان — الطلبات بتتحفظ على الجهاز وتطلع لوحدها لما النت يرجع.</div>
+</div>
+<script>
+  const $ = id => document.getElementById(id);
+  (async () => {
+    try {
+      const c = await window.AONE.cfg();
+      if (c) { $('shop').value = c.shop || ''; $('sheet').value = c.sheetUrl || ''; }
+    } catch (e) {}
+  })();
+  $('go').addEventListener('click', async () => {
+    const shop = $('shop').value.trim();
+    if (!shop) { $('note').textContent = 'اكتب اسم المطعم الأول.'; return; }
+    $('go').disabled = true;
+    $('note').textContent = 'بيتحفظ…';
+    await window.AONE.saveCfg({ shop, sheetUrl: $('sheet').value.trim(), menuUrl: 'https://hr50098-lang.github.io/a-one-menu/menu.json', key: '' });
+    await window.AONE.syncNow();
+    $('note').innerHTML = '<span class="ok">تم. بنفتح الكاشير…</span>';
+    setTimeout(() => window.AONE.openApp(), 600);
+  });
+</script>
+</body>
+</html>
