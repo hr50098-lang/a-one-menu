@@ -643,7 +643,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       localStorage.setItem(LS_KEY, k);
       var fresh = baseline(list);
       ORDERS = list; render(); showApp();
-      if (fresh) { $('bantxt').textContent = fresh === 1 ? 'طلب جديد وصل' : (fresh + ' طلبات جديدة وصلت');
+      if (fresh && !ISADMIN) { $('bantxt').textContent = fresh === 1 ? 'طلب جديد وصل' : (fresh + ' طلبات جديدة وصلت');
         $('banner').classList.add('on'); startRing(); }
     }).catch(function () { showGate('المفتاح مش صح، أو النت قطع.'); });
   }
@@ -755,15 +755,24 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       return true;
     }).catch(function () { $('gateerr').textContent = 'النت قطع.'; return false; });
   }
+  function syncPrices() {
+    try {
+      fetch('menu.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (m) {
+        if (!m || !m.sections) return;
+        return post({ action: 'menuset', token: TOKEN, menu: m });
+      }).catch(function () {});
+    } catch (e) {}
+  }
   function startApp() {
     ISADMIN = !!(ME && ME.role === 'admin');
+    if (ISADMIN) syncPrices();
     applyRole();
     $('neworder').style.display = ISADMIN ? 'none' : '';
     if (!ISADMIN) loadShift();
     loadOrders().then(function (list) {
       var fresh = baseline(list);
       ORDERS = list; render(); showApp();
-      if (fresh) { $('bantxt').textContent = fresh === 1 ? 'طلب جديد وصل' : (fresh + ' طلبات جديدة وصلت');
+      if (fresh && !ISADMIN) { $('bantxt').textContent = fresh === 1 ? 'طلب جديد وصل' : (fresh + ' طلبات جديدة وصلت');
         $('banner').classList.add('on'); startRing(); }
     }).catch(function () { showApp(); });
   }
