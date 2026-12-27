@@ -657,6 +657,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   }
   function startApp() {
     ISADMIN = !!(ME && ME.role === 'admin');
+    applyRole();
     $('neworder').style.display = ISADMIN ? 'none' : '';
     if (!ISADMIN) loadShift();
     loadOrders().then(function (list) {
@@ -747,6 +748,12 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<span class="tot">' + (Number(o.total) || 0) + ' ج.م</span>' +
         '<button data-print="' + o.row + '">طباعة</button></div>';
     }).join('') : '<div class="accrow">مفيش طلبات في الفترة دي</div>';
+  }
+  function applyRole() {
+    $('vt').style.display = ISADMIN ? '' : 'none';
+    [].slice.call($('views').children).forEach(function (b) {
+      if (b.dataset.v === 'acc') b.style.display = ISADMIN ? '' : 'none';
+    });
   }
   function showView(v) {
     VIEW = v;
@@ -975,6 +982,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       post({ action: 'shiftclose', token: TOKEN, user: who2 }).then(function (r) {
         if (r && r.ok) { alert('اتقفل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م اتحولوا لخزنة الأدمن'); loadTreas(); }
         else if (r && r.error === 'noshift') alert('مفيش شيفت مفتوح للخزنة دي');
+        else if (r && r.error === 'open') alert('فيه ' + r.count + ' أوردر لسه متسلمش. اقفلهم الأول (خلص أو اتلغى).');
         else alert('مش قادر أقفل الشيفت');
       }).catch(function () { alert('النت قطع'); });
       return;
