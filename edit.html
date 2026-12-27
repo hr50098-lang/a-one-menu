@@ -157,6 +157,14 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
       <h3>الأقسام والأصناف<span class="hint">دوس على القسم عشان تفتح أصنافه وتعدّلها</span></h3>
       <div id="secs"></div>
     </section>
+    <section class="blk">
+      <h3>باسورد الإلغاء<span class="hint">اللي بيتطلب قبل إلغاء أي طلب من الداشبورد</span></h3>
+      <div class="fields">
+        <div class="f"><label>الباسورد الحالي</label><input id="pwold" type="password" autocomplete="off"></div>
+        <div class="f"><label>الباسورد الجديد</label><input id="pwnew" type="password" autocomplete="off"></div>
+      </div>
+      <div style="margin-top:10px"><button class="btn" id="pwbtn">تغيير الباسورد</button> <span class="st" id="pwst"></span></div>
+    </section>
     <button class="addsec" id="addsec">+ أضف قسم</button>
     <div style="height:8px"></div>
   </main>
@@ -443,6 +451,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   };
   $('save').onclick = save;
   $('pdfbtn').onclick = exportPdf;
+  if ($('pwbtn')) $('pwbtn').onclick = setCancelPw;
 
   function closeOpen() {
     var o = document.querySelector('.seccard.open');
@@ -477,6 +486,27 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   if (!KEY) { showGate(''); } else { load(); }
   /* ---------- A5 PDF export ---------- */
   var QR_URL = 'https://is.gd/u4biFF';
+
+  var API = 'https://script.google.com/macros/s/AKfycbyVIhtsDYuptTfOIj_dtPrvcuPEBQ1ysSIRjxAyZOjZKD3frhcUe1PT7vb8LRHdrfkA/exec';
+
+  function setCancelPw() {
+    var oldp = ($('pwold').value || '').trim();
+    var newp = ($('pwnew').value || '').trim();
+    var st = $('pwst');
+    if (!oldp || !newp) { st.textContent = 'اكتب الباسورد الحالي والجديد'; return; }
+    if (newp.length < 4) { st.textContent = 'الباسورد قصير'; return; }
+    st.textContent = '...';
+    fetch(API, { method: 'POST', body: JSON.stringify({ action: 'setpw', old: oldp, 'new': newp }),
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res && res.ok) { st.textContent = 'اتغير ✓'; $('pwold').value = ''; $('pwnew').value = ''; }
+        else if (res && res.error === 'old') st.textContent = 'الباسورد الحالي غلط';
+        else if (res && res.error === 'short') st.textContent = 'الباسورد الجديد قصير';
+        else st.textContent = 'مش قادر أغيّره';
+      })
+      .catch(function () { st.textContent = 'النت قطع'; });
+  }
 
   function qrImg_() {
     try {

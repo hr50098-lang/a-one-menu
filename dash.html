@@ -392,8 +392,18 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     ac();
     if (t.dataset.st) {
       var row = Number(t.dataset.row), st = t.dataset.st;
-      post({ action: 'status', key: KEY, row: row, status: st }).then(function (res) {
-        if (res && res.ok) { ORDERS.forEach(function (o) { if (o.row === row) o.status = st; }); render(); }
+      var extra = {};
+      if (st === 'اتلغى') {
+        var pw = prompt('باسورد الإلغاء');
+        if (!pw) return;
+        extra.pw = pw;
+      }
+      var body = { action: 'status', key: KEY, row: row, status: st };
+      if (extra.pw) body.pw = extra.pw;
+      post(body).then(function (res) {
+        if (res && res.ok) { ORDERS.forEach(function (o) { if (o.row === row) { o.status = st; if (res.cancelledAt) o.cancelledAt = res.cancelledAt; } }); render(); }
+        else if (res && res.error === 'pw') alert('الباسورد غلط. الطلب زي ما هو.');
+        else if (res && res.error === 'nopw') alert('مفيش باسورد إلغاء متظبط. ظبطه من صفحة التعديل.');
         else alert('مش قادر أغيّر الحالة.');
       }).catch(function () { alert('النت قطع.'); });
       return;
