@@ -94,6 +94,11 @@ function doPost(e) {
     if (a === 'settle') return json_(settle_(d));
     if (a === 'settlepay') return json_(settlePay_(d));
     if (a === 'report') return json_(report_(d));
+    if (a === 'clist') return json_(clist_(d));
+    if (a === 'cadd') return json_(cadd_(d));
+    if (a === 'cstop') return json_(cstop_(d));
+    if (a === 'ccheck') return json_(ccheck_(d));
+    if (a === 'cdel') return json_(cdel_(d));
     if (a === 'voucher') return json_(voucher_(d));
     if (a === 'reverse') return json_(reverse_(d));
     if (a === 'stats') return json_(stats_(d));
@@ -226,7 +231,14 @@ function addOrder_(d) {
     }
     var pr = priceItems_(d.items);
   if (!pr.ok) return pr;
-  var total = pr.sum + fee;
+  var cpn = '', cdisc = 0;
+  if (d.coupon) {
+    var c0 = couponFind_(d.coupon);
+    var cc = couponCheck_(c0, pr.sum);
+    if (!cc.ok) return { ok: false, error: cc.error };
+    cpn = cc.code; cdisc = cc.discount;
+  }
+  var total = pr.sum + fee - cdisc;
     sh.appendRow([new Date(), id, type, String(d.table || ''), String(d.name || ''), String(d.phone || ''), String(d.address || ''),
       itemsText_(pr.items), total, String(d.note || ''), (cashier ? 'استلام' : 'جديد'), '']);
     var row = sh.getLastRow();
@@ -236,7 +248,12 @@ function addOrder_(d) {
     sh.getRange(row, 2).setNumberFormat('@');
     if (cashier) sh.getRange(row, 14).setValue(cashier);
     if (place || fee) { sh.getRange(row, 15).setValue(place); sh.getRange(row, 16).setValue(fee); }
-    return { ok: true, id: id, total: total };
+    if (cpn) {
+      sh.getRange(row, 18, 1, 2).setNumberFormat('@').setValues([[cpn, String(cdisc)]]);
+      var cs = coupons_();
+      cs.getRange(c0.row, 7).setValue((Number(cs.getRange(c0.row, 7).getValue()) || 0) + 1);
+    }
+    return { ok: true, id: id, total: total, coupon: cpn, discount: cdisc };
   } finally {
     try { lock.releaseLock(); } catch (e) {}
   }
@@ -255,7 +272,8 @@ function rows_() {
       time: r[0] ? Utilities.formatDate(new Date(r[0]), 'Africa/Cairo', 'dd/MM HH:mm') : '',
       id: r[1], type: normType_(r[2]), table: r[3], name: r[4], phone: r[5], address: r[6],
       items: r[7], total: r[8], note: r[9], status: normStatus_(r[10]), cancelledAt: r[12] || '', cashier: r[13] || '',
-      place: r[14] || '', fee: Number(r[15]) || 0, refunds: r[16] || '' });
+      place: r[14] || '', fee: Number(r[15]) || 0, refunds: r[16] || '',
+      coupon: r[17] || '', discount: Number(r[18]) || 0 });
   }
   return out;
 }
@@ -1347,6 +1365,96 @@ function settlePay_(d) {
   return { ok: true, moved: amt, ref: ref, left: have - amt };
 }
 
+/* ---------- الكوبونات: the server decides, the cashier only types the code ---------- */
+var COUPONS_SHEET = 'coupons';
+function coupons_() { return sheetNamed_(COUPONS_SHEET, ['code', 'kind', 'value', 'from', 'to', 'limit', 'used', 'active', 'created']); }
+function dayStr_(v) {
+  if (!v) return '';
+  if (v instanceof Date) return Utilities.formatDate(v, 'Africa/Cairo', 'yyyy-MM-dd');
+  var t = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+  return t;
+}
+function couponFind_(code) {
+  var want = String(code || '').trim().toUpperCase();
+  if (!want) return null;
+  var v = coupons_().getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]).trim().toUpperCase() !== want) continue;
+    return { row: i + 1, code: String(v[i][0]), kind: String(v[i][1] || 'percent'), value: Number(v[i][2]) || 0,
+      from: dayStr_(v[i][3]), to: dayStr_(v[i][4]), limit: Number(v[i][5]) || 0, used: Number(v[i][6]) || 0,
+      active: String(v[i][7]) !== 'x' && String(v[i][7]) !== 'false' };
+  }
+  return null;
+}
+function couponCheck_(c, subtotal) {
+  if (!c) return { ok: false, error: 'nocoupon' };
+  if (!c.active) return { ok: false, error: 'stopped' };
+  var today = Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd');
+  if (c.from && today < c.from) return { ok: false, error: 'early', from: c.from };
+  if (c.to && today > c.to) return { ok: false, error: 'expired', to: c.to };
+  if (c.limit > 0 && c.used >= c.limit) return { ok: false, error: 'usedup' };
+  var disc = c.kind === 'percent' ? Math.round(subtotal * c.value / 100) : Math.round(c.value);
+  if (disc > subtotal) disc = subtotal;
+  if (disc <= 0) return { ok: false, error: 'zero' };
+  return { ok: true, code: c.code, kind: c.kind, value: c.value, discount: disc, subtotal: subtotal };
+}
+function clist_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var v = coupons_().getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) {
+    if (!String(v[i][0] || '').trim()) continue;
+    out.push({ code: String(v[i][0]), kind: String(v[i][1] || 'percent'), value: Number(v[i][2]) || 0,
+      from: dayStr_(v[i][3]), to: dayStr_(v[i][4]), limit: Number(v[i][5]) || 0, used: Number(v[i][6]) || 0,
+      active: String(v[i][7]) !== 'x' && String(v[i][7]) !== 'false' });
+  }
+  return { ok: true, coupons: out };
+}
+function cadd_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var code = String(d.code || '').trim().toUpperCase();
+  if (!/^[A-Z0-9\-]{2,20}$/.test(code)) return { ok: false, error: 'code' };
+  var kind = String(d.kind || 'percent') === 'fixed' ? 'fixed' : 'percent';
+  var value = Number(d.value) || 0;
+  if (value <= 0) return { ok: false, error: 'value' };
+  if (kind === 'percent' && value > 100) return { ok: false, error: 'value' };
+  var from = dayStr_(d.from), to = dayStr_(d.to);
+  if (from && to && to < from) return { ok: false, error: 'range' };
+  var sh = coupons_(), v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]).trim().toUpperCase() === code) return { ok: false, error: 'dup' };
+  }
+  sh.appendRow([code, kind, value, from, to, Number(d.limit) || 0, 0, 'on', new Date()]);
+  sh.getRange(sh.getLastRow(), 1).setNumberFormat('@');
+  return { ok: true, code: code };
+}
+function cstop_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var c = couponFind_(d.code);
+  if (!c) return { ok: false, error: 'none' };
+  coupons_().getRange(c.row, 8).setValue(d.on === false || d.on === 'false' ? 'x' : 'on');
+  return { ok: true, code: c.code };
+}
+function cdel_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var c = couponFind_(d.code);
+  if (!c) return { ok: false, error: 'none' };
+  coupons_().deleteRow(c.row);
+  return { ok: true, code: c.code };
+}
+function ccheck_(d) {
+  if (!who_(d.token)) return { ok: false, error: 'auth' };
+  var pr = priceItems_(d.items);
+  if (!pr.ok) return pr;
+  var c = couponFind_(d.code);
+  var r = couponCheck_(c, pr.sum);
+  if (!r.ok) return r;
+  var fee = 0;
+  if (d.mode === 'delivery' && d.place) { var pp = placeByName_(d.place); if (pp) fee = pp.fee; }
+  r.total = pr.sum + fee - r.discount;
+  return r;
+}
+
 /* ---------- التقارير: one pass over the day, every figure reconciling ---------- */
 function report_(d) {
   var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
@@ -1381,7 +1489,17 @@ function report_(d) {
     });
   });
   var cancTotal = 0; canc.forEach(function (o) { cancTotal += Number(o.total) || 0; });
-  var feesTotal = 0; live.forEach(function (o) { feesTotal += Number(o.fee) || 0; });
+  var feesTotal = 0, discTotal = 0, byCoupon = {};
+  live.forEach(function (o) {
+    feesTotal += Number(o.fee) || 0;
+    var dc = Number(o.discount) || 0;
+    if (dc) {
+      discTotal += dc;
+      var ck2 = String(o.coupon || '');
+      if (!byCoupon[ck2]) byCoupon[ck2] = { code: ck2, n: 0, discount: 0 };
+      byCoupon[ck2].n++; byCoupon[ck2].discount += dc;
+    }
+  });
 
   // returns: the money movements, so the figure matches الترحيل and the cashier's till
   var mv = movSheet_().getDataRange().getValues();
@@ -1417,11 +1535,13 @@ function report_(d) {
 
   return { ok: true, from: from, to: to,
     summary: { count: live.length, total: total, byType: byType, feesTotal: feesTotal,
-      itemsTotal: total - feesTotal, cancelledCount: canc.length, cancelledTotal: cancTotal,
+      discountsTotal: discTotal, itemsTotal: total - feesTotal + discTotal,
+      cancelledCount: canc.length, cancelledTotal: cancTotal,
       returnsTotal: retTotal, net: total - retTotal },
     cashiers: cashiers, items: items, itemsByQty: byQty, hourly: hourly,
     cancelled: canc.map(function (o) { return { id: o.id, time: o.time, type: normType_(o.type), total: Number(o.total) || 0, cashier: o.cashier || '', who: (o.name || '') }; }),
-    returns: rets };
+    returns: rets,
+    coupons: Object.keys(byCoupon).map(function (k) { return byCoupon[k]; }) };
 }
 
 function bridgeOk_(d) { return String(d.bk || '') === BRIDGE_KEY; }
