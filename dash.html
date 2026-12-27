@@ -422,6 +422,12 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <div class="cxerr" id="rerr"></div>
       </div>
       <div id="rlistbox"></div>
+      <div class="tform" style="margin-top:18px">
+        <b>العملاء والنقاط</b>
+        <div class="trow"><input id="crate" placeholder="كل كام جنيه = نقطة" inputmode="numeric"><button id="cratesave" style="padding:11px 14px;border-radius:11px;border:1px solid var(--line);background:#141009;color:var(--gold-l);font-family:inherit;font-weight:800">حفظ</button></div>
+        <div class="cxerr" id="cerr2"></div>
+      </div>
+      <div id="custbox"></div>
     </div>
     <div class="empty" id="empty" style="display:none">مفيش طلبات هنا.</div>
   </div>
@@ -1204,6 +1210,39 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }
   });
 
+  /* ---------- العملاء والنقاط (إدارة) ---------- */
+  function loadCusts() {
+    if (!$('custbox')) return;
+    $('custbox').innerHTML = '<div class="tcard">بيتحمّل…</div>';
+    post({ action: 'custlist', token: TOKEN }).then(function (r) {
+      if (!r || !r.ok) { $('custbox').innerHTML = '<div class="tcard">مش قادر أجيب العملاء</div>'; return; }
+      if ($('crate') && !$('crate').value) $('crate').value = r.rate || 10;
+      var list = r.customers || [];
+      $('custbox').innerHTML = list.length ? list.map(function (c) {
+        return '<div class="tcard">' +
+          '<span class="num">' + esc(c.phone) + '</span>' +
+          '<span class="grow">' + esc(c.name || '') + ' · ' + c.orders + ' طلب · ' + c.spent + ' ج.م</span>' +
+          '<span class="bal">' + c.points + ' نقطة</span>' +
+          '<button data-cadj="' + esc(c.phone) + '">تعديل النقاط</button>' +
+        '</div>';
+      }).join('') : '<div class="tcard">مفيش عملاء لسه</div>';
+    }).catch(function () { $('custbox').innerHTML = '<div class="tcard">النت قطع</div>'; });
+  }
+  if ($('cratesave')) $('cratesave').addEventListener('click', function () {
+    $('cerr2').textContent = '';
+    post({ action: 'custrate', token: TOKEN, rate: $('crate').value }).then(function (r) {
+      if (!r || !r.ok) { $('cerr2').textContent = 'اكتب رقم من 1 لـ 1000'; return; }
+      $('cerr2').textContent = 'اتحفظ: كل ' + r.rate + ' ج.م = نقطة';
+    }).catch(function () { $('cerr2').textContent = 'النت قطع'; });
+  });
+  if ($('custbox')) $('custbox').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-cadj]'); if (!b) return;
+    var ph = b.dataset.cadj;
+    var v = window.prompt('النقاط اللي تتضاف (أو بالسالب تخصم) لـ ' + ph);
+    if (v === null || v === '') return;
+    post({ action: 'custadj', token: TOKEN, phone: ph, points: Number(v) || 0 }).then(function () { loadCusts(); });
+  });
+
   /* ---------- التقارير: six reports over one range ---------- */
   var VIEW = 'orders', REP = null, REPKIND = 'day', REPSEC = 'sum', REPDAY = '';
   function repRange() {
@@ -1424,7 +1463,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (v === 'clog') loadClog();
     if (v === 'rep') { loadNames(); if (!$('repfrom').value) { REPDAY = clStr(new Date()); $('repfrom').value = REPDAY; } loadRep(); }
     if (v === 'treas') { loadTreas(); loadShop(); }
-    if (v === 'menu') { loadPlaces().then(renderPlaces); loadCoupons(); loadRidersAdmin(); }
+    if (v === 'menu') { loadPlaces().then(renderPlaces); loadCoupons(); loadRidersAdmin(); loadCusts(); }
     if (v === 'trans') loadTrans();
   }
   $('views').addEventListener('click', function (e) {
@@ -1539,7 +1578,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     var f = '';
     if (TILL.type === 'dine') f = '<input id="ttable" placeholder="رقم الترابيزة" inputmode="numeric">';
     else {
-      f = '<input id="tname" placeholder="اسم العميل"><input id="tphone" placeholder="التليفون" inputmode="tel">';
+      f = '<input id="tname" placeholder="اسم العميل"><input id="tphone" placeholder="التليفون" inputmode="tel"><div id="custhint" style="font-size:12px;color:var(--gold-l);font-weight:800;margin:-4px 0 6px"></div>';
       if (TILL.type === 'delivery') {
         f += '<input id="taddr" placeholder="العنوان">';
         f += '<select id="tplace">' + (PLACES.length
@@ -1552,6 +1591,18 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       }
     }
     $('tillfields').innerHTML = f;
+    if ($('tphone')) {
+      $('tphone').addEventListener('blur', function () {
+        var ph = String($('tphone').value || '').replace(/[^0-9]/g, '');
+        if (ph.length < 8) { if ($('custhint')) $('custhint').textContent = ''; return; }
+        post({ action: 'cust', token: TOKEN, phone: ph }).then(function (r) {
+          if (!r || !r.ok) { if ($('custhint')) $('custhint').textContent = 'عميل جديد'; return; }
+          var c = r.customer;
+          if ($('custhint')) $('custhint').textContent = (c.name ? c.name + ' · ' : '') + c.points + ' نقطة · ' + c.orders + ' طلب';
+          if ($('tname') && !$('tname').value && c.name) $('tname').value = c.name;
+        }).catch(function () {});
+      });
+    }
     // the fee comes from the place select that was just built, so the total is right on the first render
     var fee2 = placeFee((($('tplace') || {}).value) || '');
     var discLine = TILL.disc ? '<div class="tline" style="color:#EFD79B"><span class="grow">خصم ' + esc(TILL.coupon) + '</span><b>−' + TILL.disc + '</b></div>' : '';
