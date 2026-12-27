@@ -162,7 +162,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   .cxwhy button.on{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
   .cxerr{min-height:18px;margin-top:10px;font-size:12.5px;font-weight:800;color:#F0A0A0}
   .cxbtns{display:flex;gap:10px;margin-top:14px}
-  .cxbtns button{flex:1;padding:14px 0;border-radius:12px;border:1px solid var(--line);font:800 14px/1 inherit;font-family:inherit}
+  .cxbtns button{flex:1;padding:14px 0;border-radius:12px;border:1px solid var(--line);background:#141009;color:var(--gold-l);font:800 14px/1 inherit;font-family:inherit;cursor:pointer}
   #cxok{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
   #cxback{background:#0B0A08;color:var(--gold-l)}
 
@@ -412,6 +412,13 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <div class="cxerr" id="cerr"></div>
       </div>
       <div id="clistbox"></div>
+      <div class="tform" style="margin-top:18px">
+        <b>الرُكّاب</b>
+        <div class="trow"><input id="rname" placeholder="اسم الراكب"><input id="rphone" placeholder="التليفون (اختياري)" inputmode="tel"></div>
+        <div class="tacts"><button id="raddbtn">إضافة راكب</button></div>
+        <div class="cxerr" id="rerr"></div>
+      </div>
+      <div id="rlistbox"></div>
     </div>
     <div class="empty" id="empty" style="display:none">مفيش طلبات هنا.</div>
   </div>
@@ -588,6 +595,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 
   /* ---------- render ---------- */
   var SCLS = { 'جديد': 's-new', 'استلام': 's-prep', 'سداد': 's-done', 'اتلغى': 's-cancel' };
+  var RIDERS = [];
   var TCLS = { 'صالة': 'dine', 'تيك أواي': 'pickup', 'دليفري': 'delivery' };
   function typeOf(o) { var t = String((o && o.type) || ''); return t === 'استلام' ? 'تيك أواي' : t; }
   function statusOf(o) {
@@ -879,6 +887,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   function startApp() {
     ISADMIN = !!(ME && ME.role === 'admin');
     if (ISADMIN) syncPrices();
+    loadRiders();
     applyRole();
     $('neworder').style.display = ISADMIN ? 'none' : '';
     $('tmapbtn').style.display = '';
@@ -1110,6 +1119,48 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }
   });
 
+  /* ---------- الرُكّاب (إدارة) ---------- */
+  function loadRidersAdmin() {
+    if (!$('rlistbox')) return;
+    $('rlistbox').innerHTML = '<div class="tcard">بيتحمّل…</div>';
+    post({ action: 'rlist', token: TOKEN }).then(function (r) {
+      if (!r || !r.ok) { $('rlistbox').innerHTML = '<div class="tcard">مش قادر أجيب الرُكّاب</div>'; return; }
+      RIDERS = r.riders || [];
+      $('rlistbox').innerHTML = RIDERS.length ? RIDERS.map(function (x) {
+        return '<div class="tcard' + (x.active === false ? ' off' : '') + '">' +
+          '<span class="num">' + esc(x.name) + '</span>' +
+          '<span class="grow">' + esc(x.phone || '') + (x.active === false ? ' · متوقف' : '') + '</span>' +
+          '<button data-rstop="' + esc(x.name) + '" data-on="' + (x.active === false ? '0' : '1') + '">' + (x.active === false ? 'تشغيل' : 'إيقاف') + '</button>' +
+          '<button data-rdel="' + esc(x.name) + '">حذف</button>' +
+        '</div>';
+      }).join('') : '<div class="tcard">مفيش رُكّاب</div>';
+    }).catch(function () { $('rlistbox').innerHTML = '<div class="tcard">النت قطع</div>'; });
+  }
+  if ($('raddbtn')) $('raddbtn').addEventListener('click', function () {
+    $('rerr').textContent = '';
+    post({ action: 'radd', token: TOKEN, name: $('rname').value, phone: $('rphone').value }).then(function (r) {
+      if (!r || !r.ok) {
+        $('rerr').textContent = (r && r.error === 'dup') ? 'الاسم موجود بالفعل' : 'اكتب اسم الراكب';
+        return;
+      }
+      $('rname').value = ''; $('rphone').value = '';
+      loadRidersAdmin();
+    }).catch(function () { $('rerr').textContent = 'النت قطع'; });
+  });
+  if ($('rlistbox')) $('rlistbox').addEventListener('click', function (e) {
+    var s1 = e.target.closest('button[data-rstop]');
+    if (s1) { post({ action: 'rstop', token: TOKEN, name: s1.dataset.rstop, on: s1.dataset.on !== '1' }).then(loadRidersAdmin); return; }
+    var s2 = e.target.closest('button[data-rdel]');
+    if (s2) {
+      ask('تحذف الراكب ' + s2.dataset.rdel + '؟', 'حذف راكب', function () {
+        post({ action: 'rdel', token: TOKEN, name: s2.dataset.rdel }).then(function (r) {
+          if (r && !r.ok && r.error === 'has') { say('الراكب ده عليه أوردرات، وقفه بدل ما تحذفه', 'الرُكّاب'); return; }
+          loadRidersAdmin();
+        });
+      });
+    }
+  });
+
   /* ---------- التقارير: six reports over one range ---------- */
   var VIEW = 'orders', REP = null, REPKIND = 'day', REPSEC = 'sum', REPDAY = '';
   function repRange() {
@@ -1323,7 +1374,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (v === 'clog') loadClog();
     if (v === 'rep') { loadNames(); if (!$('repfrom').value) { REPDAY = clStr(new Date()); $('repfrom').value = REPDAY; } loadRep(); }
     if (v === 'treas') { loadTreas(); loadShop(); }
-    if (v === 'menu') { loadPlaces().then(renderPlaces); loadCoupons(); }
+    if (v === 'menu') { loadPlaces().then(renderPlaces); loadCoupons(); loadRidersAdmin(); }
     if (v === 'trans') loadTrans();
   }
   $('views').addEventListener('click', function (e) {
@@ -1402,6 +1453,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         f += '<select id="tplace">' + (PLACES.length
           ? PLACES.map(function (x) { return '<option value="' + esc(x.place) + '">' + esc(x.place) + ' · ' + x.fee + ' ج.م</option>'; }).join('')
           : '<option value="">مفيش أماكن متسجلة</option>') + '</select>';
+        var act = RIDERS.filter(function (x) { return x.active !== false; });
+        f += '<select id="trider">' + (act.length
+          ? act.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name) + '</option>'; }).join('')
+          : '<option value="">مفيش رُكّاب مسجلين</option>') + '</select>';
       }
     }
     $('tillfields').innerHTML = f;
@@ -1415,6 +1470,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (!name) return 0;
     for (var i = 0; i < PLACES.length; i++) if (PLACES[i].place === name) return PLACES[i].fee;
     return 0;
+  }
+  function loadRiders() {
+    return post({ action: 'rlist', token: TOKEN }).then(function (r) {
+      if (r && r.ok && r.riders) RIDERS = r.riders;
+    }).catch(function () {});
   }
   function loadPlaces() {
     return post({ action: 'places', key: KEY, token: TOKEN }).then(function (r) {
@@ -1437,6 +1497,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       if (TILL.type === 'delivery') {
         body.address = (($('taddr') || {}).value || '').trim();
         body.place = (($('tplace') || {}).value || '').trim();
+        body.rider = (($('trider') || {}).value || '').trim();
       }
     }
     post(body).then(function (r) {
@@ -1816,6 +1877,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 
   /* ---------- الترحيل: review the day, move the money, show the difference ---------- */
   var TRDAY = '', TRD = null;
+  function repDayRange() {
+    var d = TRDAY || clStr(new Date());
+    var f = new Date(d + 'T00:00:00').getTime();
+    return { from: f, to: f + 86400000 };
+  }
   function loadTrans(day) {
     if (day) TRDAY = day;
     if (!TRDAY) TRDAY = clStr(new Date());
@@ -1841,8 +1907,9 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<span class="cltot">' + (Number(c.dayTotal) || 0) + ' ج.م</span></div>' +
         '<div class="spl" style="margin:6px 0">' +
           '<div class="r"><span>إجمالي اليوم</span><span>' + (Number(c.dayTotal) || 0) + ' ج.م</span></div>' +
+          (Number(c.riderHeld) ? '<div class="r"><span>مع الرُكّاب (مش في الخزنة)</span><span>' + (Number(c.riderHeld) || 0) + ' ج.م</span></div>' : '') +
+          '<div class="r"><span>المفروض في الخزنة</span><span>' + (Number(c.tillExpected) || 0) + ' ج.م</span></div>' +
           '<div class="r"><span>اترحّل</span><span>' + (Number(c.transferred) || 0) + ' ج.م</span></div>' +
-          '<div class="r"><span>في الخزنة دلوقتي</span><span>' + (Number(c.till) || 0) + ' ج.م</span></div>' +
           '<div class="r ' + diffCls + '"><span>الفرق</span><span>' + diffTxt + '</span></div>' +
         '</div>';
       if ((Number(c.till) || 0) > 0) {
@@ -1857,10 +1924,35 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       });
       html += '</div>';
     });
+    var rds = TRD.riders || [];
+    if (rds.length) {
+      html += '<div class="clcard"><div class="clhead"><b>فلوس الرُكّاب</b><span>' + rds.length + ' راكب</span></div>';
+      rds.forEach(function (r) {
+        html += '<div class="accrow"><span class="id">' + esc(r.rider) + '</span>' +
+          '<span class="grow">' + r.count + ' طلب · لسه معاه</span>' +
+          '<span class="tot">' + r.total + ' ج.م</span>' +
+          '<button data-rpay="' + esc(r.rider) + '">استلمت</button></div>';
+      });
+      html += '<div class="clsum">الفلوس دي مش في الخزنة لحد ما تستلمها</div></div>';
+    }
     html += '<div class="tcard"><span class="grow">خزنة الأدمن</span><span class="bal">' + (Number(TRD.admin) || 0) + ' ج.م</span></div>';
     $('trbody').innerHTML = html;
   }
   $('trbody').addEventListener('click', function (e) {
+    var rp = e.target.closest('button[data-rpay]');
+    if (rp) {
+      var rider = rp.dataset.rpay;
+      var rg = repDayRange();
+      rp.disabled = true;
+      ask('استلمت فلوس ' + rider + '؟', 'تحصيل من راكب', function () {
+        post({ action: 'riderpay', token: TOKEN, rider: rider, from: rg.from, to: rg.to }).then(function (r) {
+          if (!r || !r.ok) { rp.disabled = false; say('مش قادر أسجّل التحصيل', 'الرُكّاب'); return; }
+          say('اتحصل ' + r.amount + ' ج.م من ' + rider, 'تم');
+          loadTrans();
+        }).catch(function () { rp.disabled = false; say('النت قطع', 'الرُكّاب'); });
+      });
+      return;
+    }
     var b = e.target.closest('button[data-pay]'); if (!b) return;
     var user = b.dataset.pay, amt = Number(b.dataset.amt) || 0;
     if (!amt) return;
