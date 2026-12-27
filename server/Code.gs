@@ -457,6 +457,7 @@ function dlPage_() {
 /* ---------- accounts (computed on the server) ---------- */
 
 function stats_(d) {
+  if (!(d.key === DASH_KEY || who_(d.token))) return { ok: false, error: 'auth' };
   var from = Number(d.from || 0), to = Number(d.to || 0);
   var all = rows_();
   var inRange = all.filter(function (o) { return o.ts >= from && o.ts < to; });
@@ -688,10 +689,10 @@ function closeShift_(d) {
   try {
     var cash = treasuryFor_(target, target, 'cashier');
     var adm = adminTreasury_();
-    post_('close_credit', '', cash.id, s.total, id, 'تقفيل شيفت ' + id, w.name || w.user);
+    post_('close_credit', '', cash.id, s.total, id, 'ترحيل شيفت ' + id, w.name || w.user);
     var bal = balances_();
     var move = (bal[cash.id] ? bal[cash.id].amount : 0);
-    if (move > 0) post_('transfer', cash.id, adm.id, move, id, 'تحويل تقفيل ' + id, w.name || w.user);
+    if (move > 0) post_('transfer', cash.id, adm.id, move, id, 'تحويل ترحيل ' + id, w.name || w.user);
     closes_().getRange(sh2.getLastRow(), 15).setValue('settled');
   } catch (e) {}
   return { ok: true, id: id, summary: s, from: sh.start, to: to };
@@ -824,12 +825,17 @@ function refund_(d) {
   var amt = Number(d.amount);
   if (!isFinite(amt) || amt <= 0) return { ok: false, error: 'amount' };
   if (amt > total) return { ok: false, error: 'amount' };
-  var adm = adminTreasury_();
+  var src = adminTreasury_();
+  if (d.user) {
+    var cu = findUser_(String(d.user));
+    if (!cu) return { ok: false, error: 'user' };
+    src = treasuryFor_(String(cu.user), String(cu.user), 'cashier');
+  }
   var bal = balances_();
-  var have = bal[adm.id] ? bal[adm.id].amount : 0;
+  var have = bal[src.id] ? bal[src.id].amount : 0;
   if (amt > have) return { ok: false, error: 'money' };
   var id = String(sh.getRange(row, 2).getValue() || '');
-  post_('refund', adm.id, '', amt, 'R' + row, 'مرتجع ' + id + (d.reason ? ' · ' + d.reason : ''), w.name || w.user);
+  post_('refund', src.id, '', amt, 'R' + row, 'مرتجع ' + id + (d.user ? ' · ' + d.user : '') + (d.reason ? ' · ' + d.reason : ''), w.name || w.user);
   var prev = String(sh.getRange(row, 17).getValue() || '');
   var stamp = Utilities.formatDate(new Date(), 'Africa/Cairo', 'dd/MM HH:mm');
   sh.getRange(row, 17).setValue((prev ? prev + ' | ' : '') + amt + ' ج.م ' + stamp + (d.reason ? ' · ' + d.reason : ''));
