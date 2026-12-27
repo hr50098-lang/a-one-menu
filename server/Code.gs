@@ -99,6 +99,10 @@ function doPost(e) {
     if (a === 'cstop') return json_(cstop_(d));
     if (a === 'ccheck') return json_(ccheck_(d));
     if (a === 'kticket') return json_(kticket_(d));
+    if (a === 'tmap') return json_(tmap_(d));
+    if (a === 'tcount') return json_(tcount_(d));
+    if (a === 'tmove') return json_(tmove_(d));
+    if (a === 'tmerge') return json_(tmerge_(d));
     if (a === 'ccdel') return json_(couponDel_(d));
     if (a === 'fixtreas') return json_(fixTreas_(d));
     if (a === 'voucher') return json_(voucher_(d));
@@ -1416,6 +1420,97 @@ function fixTreas_(d) {
   var v3 = sh.getDataRange().getValues();
   return { ok: true, apply: true, adminId: adminId, selfMoves: selfMoves, before: before,
     after: v3.slice(1).map(function (r) { return [String(r[0]), String(r[1]), String(r[2]), String(r[3])]; }) };
+}
+
+/* ---------- خريطة الترابيزات: the table number already on the order is the truth ---------- */
+function tablesList_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('TABLES') || '';
+  var out = [];
+  String(raw).split(',').forEach(function (x) { var n = String(x).trim(); if (n) out.push(n); });
+  if (!out.length) for (var i = 1; i <= 12; i++) out.push(String(i));
+  return out;
+}
+function liveDineOrders_() {
+  var from = 0;
+  var out = {};
+  rows_().forEach(function (o) {
+    if (normType_(o.type) !== 'صالة') return;
+    if (isCancel_(o.status)) return;
+    if (normStatus_(o.status) === 'سداد') return;      // a paid table is free again
+    var t = String(o.table || '').trim();
+    if (!t) return;
+    if (!out[t]) out[t] = o;                            // the oldest open order owns the table
+  });
+  return out;
+}
+function tmap_(d) {
+  if (!who_(d.token)) return { ok: false, error: 'auth' };
+  var nums = tablesList_(), live = liveDineOrders_();
+  var extra = Object.keys(live).filter(function (t) { return nums.indexOf(t) < 0; });
+  extra.sort(function (a, b) { return Number(a) - Number(b); });
+  var all = nums.concat(extra);
+  var tables = all.map(function (t) {
+    var o = live[t];
+    return { num: t, busy: !!o, order: o ? { id: o.id, row: o.row, total: Number(o.total) || 0, items: o.items, time: o.time, status: o.status } : null };
+  });
+  return { ok: true, tables: tables, free: tables.filter(function (x) { return !x.busy; }).length };
+}
+function tcount_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var n = Number(d.count) || 0;
+  if (n < 1 || n > 99) return { ok: false, error: 'count' };
+  var list = [];
+  for (var i = 1; i <= n; i++) list.push(String(i));
+  PropertiesService.getScriptProperties().setProperty('TABLES', list.join(','));
+  return { ok: true, count: n };
+}
+function tmove_(d) {
+  var w = who_(d.token); if (!w) return { ok: false, error: 'auth' };
+  var from = String(d.from || '').trim(), to = String(d.to || '').trim();
+  if (!from || !to || from === to) return { ok: false, error: 'table' };
+  var live = liveDineOrders_();
+  var o = live[from];
+  if (!o) return { ok: false, error: 'free' };
+  if (live[to]) return { ok: false, error: 'busy' };
+  var sh = sh_();
+  sh.getRange(o.row, 4).setNumberFormat('@').setValue(to);
+  try { audit_(w, 'tmove', { from: from, to: to, order: o.id }); } catch (e) {}
+  return { ok: true, id: o.id, from: from, to: to };
+}
+function tmerge_(d) {
+  var w = who_(d.token); if (!w) return { ok: false, error: 'auth' };
+  var from = String(d.from || '').trim(), to = String(d.to || '').trim();
+  if (!from || !to || from === to) return { ok: false, error: 'table' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var live = liveDineOrders_();
+    var a = live[from], b = live[to];
+    if (!a || !b) return { ok: false, error: 'free' };
+    if (a.coupon || b.coupon) return { ok: false, error: 'coupon' };
+    var sh = sh_();
+    // re-price the combined order from the server's own list, so the total is never the browser's arithmetic
+    var merged = String(b.items || '') + ' | ' + String(a.items || '');
+    var items = [];
+    merged.split('|').forEach(function (part) {
+      var m = String(part).match(/(\d+)\s*×\s*(.+?)\s*=\s*(\d+)/);
+      if (!m) return;
+      items.push({ name: String(m[2]).trim(), qty: Number(m[1]) || 0 });
+    });
+    var pr = priceItems_(items);
+    if (!pr.ok) return pr;
+    var fee = Number(b.fee) || 0;
+    var total = pr.sum + fee;
+    sh.getRange(b.row, 8).setValue(itemsText_(pr.items));
+    sh.getRange(b.row, 9).setValue(total);
+    sh.getRange(b.row, 10).setValue(String(b.note || '') + (b.note ? ' | ' : '') + 'مدموج من ' + String(a.id || ''));
+    sh.getRange(a.row, 12).setValue('x');
+    sh.getRange(a.row, 10).setValue(String(a.note || '') + (a.note ? ' | ' : '') + 'مدموج في ' + String(b.id || ''));
+    try { audit_(w, 'tmerge', { from: from, to: to, into: b.id, from_id: a.id, total: total }); } catch (e) {}
+    return { ok: true, id: b.id, total: total, moved: a.id };
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
 }
 
 /* ---------- تذكرة المطبخ: fired once per order, and the server is the one that says once ---------- */
