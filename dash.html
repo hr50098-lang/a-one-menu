@@ -780,10 +780,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   function tillAdd(name, price) {
     var l = TILL.items.filter(function (x) { return x.name === name; })[0];
     if (l) l.qty++; else TILL.items.push({ name: name, price: Number(price) || 0, qty: 1 });
-    renderTill();
+    renderCart();
   }
-  function renderTill() {
-    tillSections(); tillItems();
+  function renderTill() { tillSections(); tillItems(); renderCart(); }
+  function renderCart() {
     var total = 0;
     $('tilllines').innerHTML = TILL.items.length ? TILL.items.map(function (l, i) {
       total += l.qty * l.price;
@@ -856,18 +856,18 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   });
   $('tilllines').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.a !== undefined) { TILL.items[Number(b.dataset.a)].qty++; renderTill(); }
+    if (b.dataset.a !== undefined) { TILL.items[Number(b.dataset.a)].qty++; renderCart(); }
     if (b.dataset.m !== undefined) {
       var i = Number(b.dataset.m); TILL.items[i].qty--;
       if (TILL.items[i].qty <= 0) TILL.items.splice(i, 1);
-      renderTill();
+      renderCart();
     }
   });
   $('tilltype').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-t]'); if (!b) return;
     TILL.type = b.dataset.t;
     [].slice.call($('tilltype').children).forEach(function (x) { x.classList.toggle('on', x === b); });
-    renderTill();
+    renderCart();
   });
   $('tsearch').addEventListener('input', renderTill);
   $('tsearch').addEventListener('keydown', function (e) {
