@@ -958,7 +958,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   function kitchenHTML(o) {
     var lines = String(o.items || '').split(' | ').filter(Boolean).map(function (x) {
       var m = x.match(/^(\d+)×\s*(.*?)\s*=\s*\d+$/);
-      if (m) return '<div class="row it"><span class="big">' + m[1] + '×</span><span>' + esc(m[2]) + '</span></div>';
+      if (m) return '<div class="row it"><span class="big" style="min-width:42px;display:inline-block">' + m[1] + '×</span><span style="flex:1">' + esc(m[2]) + '</span></div>';
       return '<div class="it">' + esc(x) + '</div>';
     }).join('');
     var who = o.type === 'صالة' ? ('ترابيزة ' + (o.table || '؟')) : ((o.name || '') + (o.type === 'دليفري' ? ' · دليفري' : ' · تيك أواي'));
