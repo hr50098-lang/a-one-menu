@@ -76,6 +76,7 @@ function doPost(e) {
     if (a === 'closes') return json_(closesList_(d));
     if (a === 'closeorders') return json_(closeOrders_(d));
     if (a === 'cdel') return json_(cdel_(d));
+    if (a === 'fixtreas') return json_(fixTreas_(d));
     if (a === 'refund') return json_(refund_(d));
     if (a === 'backup') return json_(backupNow_(d));
     if (a === 'backuplist') return json_(backupList_(d));
@@ -99,6 +100,7 @@ function doPost(e) {
     if (a === 'cstop') return json_(cstop_(d));
     if (a === 'ccheck') return json_(ccheck_(d));
     if (a === 'cdel') return json_(cdel_(d));
+    if (a === 'fixtreas') return json_(fixTreas_(d));
     if (a === 'voucher') return json_(voucher_(d));
     if (a === 'reverse') return json_(reverse_(d));
     if (a === 'stats') return json_(stats_(d));
@@ -953,7 +955,12 @@ function treasuryFor_(user, name, kind) {
   var owner = rec ? rec.user : String(user || '');
   var label = rec ? (rec.name || rec.user) : (name || user);
   for (var i = 1; i < v.length; i++) if (String(v[i][2]).toLowerCase() === String(owner).toLowerCase()) return { id: v[i][0], name: v[i][1] };
-  var id = 'T' + (sh.getLastRow());
+  var maxN = 0;
+  for (var j = 1; j < v.length; j++) {
+    var mm = String(v[j][0]).match(/^T(\d+)$/);
+    if (mm) maxN = Math.max(maxN, Number(mm[1]));
+  }
+  var id = 'T' + (maxN + 1);
   sh.appendRow([id, label, owner, kind || 'cashier', new Date()]);
   return { id: id, name: label };
 }
@@ -1363,6 +1370,53 @@ function settlePay_(d) {
   var ref = 'S' + Date.now();
   post_('transfer', cash.id, adm.id, amt, ref, 'ترحيل ' + String(cu.name || cu.user), w.name || w.user);
   return { ok: true, moved: amt, ref: ref, left: have - amt };
+}
+
+/* ---------- repair: one treasury per owner, and the admin treasury is the one money moved into ---------- */
+function fixTreas_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var sh = treasSheet_();
+  var v = sh.getDataRange().getValues();
+  var before = v.slice(1).map(function (r) { return [String(r[0]), String(r[1]), String(r[2]), String(r[3])]; });
+  // the admin treasury is wherever the transfers were sent
+  var mv = movSheet_().getDataRange().getValues(), counts = {};
+  for (var i = 1; i < mv.length; i++) {
+    if (String(mv[i][1]) !== 'transfer') continue;
+    var to = String(mv[i][3] || '');
+    if (to) counts[to] = (counts[to] || 0) + 1;
+  }
+  var adminId = '';
+  Object.keys(counts).forEach(function (k) { if (!adminId || counts[k] > counts[adminId]) adminId = k; });
+  if (d.apply !== true && String(d.apply) !== '1') return { ok: true, dry: true, adminId: adminId, rows: before };
+  // one row per owner: keep the first, drop the rest
+  var seen = {};
+  for (var r = v.length - 1; r >= 1; r--) {
+    var own = String(v[r][2] || '').toLowerCase();
+    var id = String(v[r][0] || '');
+    if (id === adminId) continue;                       // the admin row is handled below
+    if (!own) { sh.deleteRow(r + 1); continue; }
+    if (own !== 'admin' && !findUser_(own)) { sh.deleteRow(r + 1); continue; }
+    if (seen[own]) { sh.deleteRow(r + 1); continue; }
+    seen[own] = 1;
+  }
+  var v2 = sh.getDataRange().getValues(), hasAdmin = false;
+  for (var k = 1; k < v2.length; k++) if (String(v2[k][2]).toLowerCase() === 'admin') hasAdmin = true;
+  if (adminId) {
+    var found = false;
+    for (var m = 1; m < v2.length; m++) {
+      if (String(v2[m][0]) !== adminId) continue;
+      found = true;
+      sh.getRange(m + 1, 2, 1, 3).setValues([['خزنة الأدمن', 'admin', 'admin']]);
+    }
+    if (!found) sh.appendRow([adminId, 'خزنة الأدمن', 'admin', 'admin', new Date()]);
+  } else if (!hasAdmin) {
+    var maxN = 0;
+    for (var q = 1; q < v2.length; q++) { var mm2 = String(v2[q][0]).match(/^T(\d+)$/); if (mm2) maxN = Math.max(maxN, Number(mm2[1])); }
+    sh.appendRow(['T' + (maxN + 1), 'خزنة الأدمن', 'admin', 'admin', new Date()]);
+  }
+  var v3 = sh.getDataRange().getValues();
+  return { ok: true, apply: true, adminId: adminId, before: before,
+    after: v3.slice(1).map(function (r) { return [String(r[0]), String(r[1]), String(r[2]), String(r[3])]; }) };
 }
 
 /* ---------- الكوبونات: the server decides, the cashier only types the code ---------- */
