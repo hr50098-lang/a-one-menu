@@ -212,7 +212,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
     <div class="pagepad">
       <div class="seg" id="modeseg">
         <button data-mode="dine" class="on">صالة</button>
-        <button data-mode="pickup">استلام</button>
+        <button data-mode="pickup">تيك أواي</button>
         <button data-mode="delivery">دليفري</button>
       </div>
       <div id="dinebox">
@@ -423,7 +423,7 @@ h3.pt{margin:0 0 10px;font-size:16px;font-weight:900;color:var(--gold-l)}
     ls.forEach(function (l) { t.push(l.qty + '× ' + l.name + (l.desc ? ' (' + l.desc + ')' : '') + ' = ' + (l.qty * l.price) + ' ج.م'); });
     t.push('الإجمالي: ' + total() + ' ج.م');
     if (MODE === 'dine') t.push('صالة — ترابيزة ' + ($('table').value || '؟'));
-    else if (MODE === 'pickup') t.push('استلام — ' + ($('pname').value || '') + ' / ' + ($('pphone').value || ''));
+    else if (MODE === 'pickup') t.push('تيك أواي — ' + ($('pname').value || '') + ' / ' + ($('pphone').value || ''));
     else t.push('دليفري — ' + ($('cname').value || '') + ' / ' + ($('cphone').value || '') + ' / ' + ($('caddr').value || ''));
     var n = $('cnote').value; if (n) t.push('ملاحظات: ' + n);
     return t.join('\n');

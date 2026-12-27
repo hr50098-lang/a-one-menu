@@ -191,19 +191,23 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   .titem .n{font-size:15px;font-weight:900;color:#F6F1E6;line-height:1.25}
   .titem .d{font-size:12.5px;color:var(--muted);font-weight:700;margin-top:3px;line-height:1.3}
   .titem .p{font-size:16px;font-weight:900;color:var(--gold-l);margin-top:7px}
-  .tillcart{width:400px;flex:0 0 400px;background:#141009;border:1px solid var(--line);border-radius:18px;
+  .tillcart{width:470px;flex:0 0 470px;background:#141009;border:1px solid var(--line);border-radius:18px;
     padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto}
   #tilllines{flex:1;overflow:auto}
   .tline{display:flex;align-items:center;gap:10px;font-size:14.5px;font-weight:800;padding:9px 0;
     border-bottom:1px solid rgba(200,162,74,.14)}
-  .tline .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
+  .tline .grow{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.45;font-size:14px}
   .tline b{color:var(--gold-l);white-space:nowrap}
-  .tline button{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:#0B0A08;
+  .tline button{width:42px;height:42px;font-size:19px;border-radius:10px;border:1px solid var(--line);background:#0B0A08;
     color:var(--gold-l);font:900 18px/1 inherit;font-family:inherit;cursor:pointer;flex:none}
   .tilltype{display:flex;gap:8px}
   .tilltype button{flex:1;padding:14px 0;border-radius:12px;border:1px solid var(--line);background:#0B0A08;
     color:var(--gold-l);font:800 14px/1 inherit;font-family:inherit;cursor:pointer}
   .tilltype button.on{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
+  #tillfields select{width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0B0A08;
+    color:var(--ink);font-family:inherit;font-size:15px;font-weight:700;appearance:none;-webkit-appearance:none;
+    background-image:linear-gradient(45deg,transparent 50%,var(--gold-l) 50%),linear-gradient(135deg,var(--gold-l) 50%,transparent 50%);
+    background-position:calc(0% + 18px) 55%,calc(0% + 24px) 55%;background-size:6px 6px,6px 6px;background-repeat:no-repeat;margin-top:8px}
   #tillfields input{width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0B0A08;
     color:#F6F1E6;font-family:inherit;font-size:15px;margin-bottom:8px}
   .tilltot{display:flex;justify-content:space-between;align-items:center;font-size:17px;font-weight:900;color:#F6F1E6;
@@ -485,7 +489,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 
   /* ---------- render ---------- */
   var SCLS = { 'جديد': 's-new', 'استلام': 's-prep', 'سداد': 's-done', 'اتلغى': 's-cancel' };
-  var TCLS = { 'صالة': 'dine', 'استلام': 'pickup', 'دليفري': 'delivery' };
+  var TCLS = { 'صالة': 'dine', 'تيك أواي': 'pickup', 'دليفري': 'delivery' };
+  function typeOf(o) { var t = String((o && o.type) || ''); return t === 'استلام' ? 'تيك أواي' : t; }
   function statusOf(o) {
     var v = String((o && o.status) || 'جديد');
     if (v === 'خلص') return 'سداد';
@@ -513,7 +518,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         (o.type === 'دليفري' ? ' · ' + esc(o.address || '') + (o.place ? ' · ' + esc(o.place) : '') : '');
       return '<div class="card" data-row="' + o.row + '">' +
         '<div class="ctop">' +
-          '<span class="badge ' + (TCLS[o.type] || '') + '">' + esc(o.type) + '</span>' +
+          '<span class="badge ' + (TCLS[typeOf(o)] || '') + '">' + esc(typeOf(o)) + '</span>' +
           '<span class="id">' + esc(o.id) + '</span>' +
           '<span class="time">' + esc(o.time) + '</span>' +
         '</div>' +
@@ -583,7 +588,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '<div class="nm">' + esc(nm) + '</div>' +
       (hdr ? '<div class="sub">' + esc(hdr) + '</div>' : '') +
       '<hr>' +
-      '<div class="row"><span class="big">' + esc(o.type) + '</span><span class="big">' + esc(o.id) + '</span></div>' +
+      '<div class="row"><span class="big">' + esc(typeOf(o)) + '</span><span class="big">' + esc(o.id) + '</span></div>' +
       '<div class="row"><span>' + esc(o.time) + '</span><span>' + (mode === 'a4' ? 'A4' : '80mm') + '</span></div>' +
       '<hr>' + who + '<hr>' + lines + '<hr>' +
       (Number(o.fee) > 0 ? '<div class="row"><span>توصيل' + (o.place ? ' · ' + esc(o.place) : '') + '</span><span>' + Number(o.fee) + ' ج.م</span></div>' : '') +
@@ -868,7 +873,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       var who = o.type === 'صالة' ? ('ترابيزة ' + (o.table || '؟')) : ((o.name || '') + ' · ' + (o.phone || ''));
       return '<div class="accrow' + (o.status === 'اتلغى' ? ' cx' : '') + '">' +
         '<span class="id">' + esc(o.id) + '</span>' +
-        '<span class="badge ' + (TCLS[o.type] || '') + '">' + esc(o.type) + '</span>' +
+        '<span class="badge ' + (TCLS[typeOf(o)] || '') + '">' + esc(typeOf(o)) + '</span>' +
         '<span class="grow">' + esc(who) + ' · ' + esc(o.time) + ' · ' + esc(o.status || '') + '</span>' +
         '<span class="tot">' + (Number(o.total) || 0) + ' ج.م</span>' +
         '<button data-print="' + o.row + '">طباعة</button></div>';
@@ -1123,7 +1128,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       var rows = ord.length ? ord.map(function (o) {
         return '<div class="tcard">' +
           '<span class="num">' + esc(o.id) + '</span>' +
-          '<span class="grow">' + esc(o.type) + (o.table ? ' · ترابيزة ' + esc(o.table) : '') +
+          '<span class="grow">' + esc(typeOf(o)) + (o.table ? ' · ترابيزة ' + esc(o.table) : '') +
             (o.name ? ' · ' + esc(o.name) : '') + ' · ' + esc(o.time) + '</span>' +
           '<span>' + esc(o.status) + '</span>' +
           '<span class="bal">' + (Number(o.total) || 0) + ' ج.م</span>' +
