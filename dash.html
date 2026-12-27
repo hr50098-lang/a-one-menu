@@ -1621,8 +1621,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   function tillAdd(name, price, opts) {
     var key = name + (opts && opts.length ? ' · ' + opts.join('+') : '');
     var l = TILL.items.filter(function (x) { return x.key === key; })[0];
+    // الاسم اللي بيتبعت للسيرفر بشكل المنيو نفسه (شرطة بين الاسم والوصف)، واللي بيتعرض بشكل التلاجة
+    var it0 = findDish(name);
+    var sname = it0 ? (String(it0.name) + (it0.desc ? ' — ' + it0.desc : '')) : name;
     if (l) l.qty++;
-    else TILL.items.push({ key: key, name: name, price: Number(price) || 0, qty: 1, opts: opts || [] });
+    else TILL.items.push({ key: key, name: sname, label: name, price: Number(price) || 0, qty: 1, opts: opts || [] });
     renderCart();
   }
   function openOpts(it, label) {
@@ -1661,7 +1664,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('tilllines').innerHTML = TILL.items.length ? TILL.items.map(function (l, i) {
       total += l.qty * l.price;
       return '<div class="tline"><button data-m="' + i + '">−</button><button data-a="' + i + '">+</button>' +
-        '<span class="grow">' + esc(l.name) + (l.opts && l.opts.length ? ' <span style="color:#EFD79B">(' + esc(l.opts.join(' · ')) + ')</span>' : '') + ' ×' + l.qty + '</span><b>' + (l.qty * l.price) + '</b></div>';
+        '<span class="grow">' + esc(l.label || l.name) + (l.opts && l.opts.length ? ' <span style="color:#EFD79B">(' + esc(l.opts.join(' · ')) + ')</span>' : '') + ' ×' + l.qty + '</span><b>' + (l.qty * l.price) + '</b></div>';
     }).join('') : '<div class="tline" style="color:var(--muted)">—</div>';
     var fee = placeFee(($('tplace') || {}).value || '');
     $('tilltotal').textContent = (total + fee - (TILL.disc || 0)) + ' ج.م';
@@ -1739,7 +1742,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     var TYPEN = { dine: 'صالة', pickup: 'تيك أواي', delivery: 'دليفري' };
     function queueIt() {
       b.disabled = false;
-      var itemsTxt = TILL.items.map(function (l) { return l.qty + '× ' + l.name + ' = ' + (l.qty * l.price); }).join(' | ');
+      var itemsTxt = TILL.items.map(function (l) { return l.qty + '× ' + (l.label || l.name) + ' = ' + (l.qty * l.price); }).join(' | ');
       qAdd({ cid: cid, at: Date.now(), total: body.clientTotal, body: body });
       try {
         var d0 = new Date();
