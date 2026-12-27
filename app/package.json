@@ -1,7 +1,7 @@
 {
   "name": "a-one-till",
   "productName": "A-ONE",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A-ONE till and admin",
   "main": "main.js",
   "author": "A-ONE",
@@ -18,10 +18,29 @@
   "build": {
     "appId": "com.aone.till",
     "productName": "A-ONE",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "shell.html", "ui/**/*"],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "server.js",
+      "api.js",
+      "core.js",
+      "db.js",
+      "preload.js",
+      "shell.html",
+      "firstrun.html",
+      "ui/**/*"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico"
     },
     "nsis": {
@@ -31,5 +50,8 @@
       "createDesktopShortcut": true,
       "shortcutName": "A-ONE"
     }
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.5.0"
   }
 }
