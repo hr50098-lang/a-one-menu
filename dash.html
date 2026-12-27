@@ -505,6 +505,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 (function () {
   var API = 'https://script.google.com/macros/s/AKfycbwzJu4PLcjwtusJjoZg2UVCzXD1MZlqVk6r9-WiqKvlcIsLFQKgxPGLf7Bo0cHEaNKD/exec';
   var LS_KEY = 'aone_dash_key', LS_SEEN = 'aone_seen', LS_SOUND = 'aone_sound';
+  var FRESHIDS = {};
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); };
@@ -638,7 +639,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       $('dot').classList.remove('off');
       var fresh = 0;
       list.forEach(function (o) {
-        if (!SEEN[o.id]) { if (!first) { fresh++; SEEN[o.id] = 1; } else { SEEN[o.id] = 1; } }
+        if (!SEEN[o.id]) {
+          if (!first) { fresh++; FRESHIDS[o.id] = 1; }
+          SEEN[o.id] = 1;
+        }
       });
       ORDERS = list;
       render();
@@ -646,6 +650,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         $('bantxt').textContent = fresh === 1 ? 'طلب جديد وصل' : (fresh + ' طلبات جديدة وصلت');
         $('banner').classList.add('on');
         startRing();
+        list.forEach(function (o) { if (o.id && FRESHIDS[o.id]) { delete FRESHIDS[o.id]; fireKitchen(o.id, o.row); } });
       }
       try { localStorage.setItem(LS_SEEN, JSON.stringify(SEEN)); } catch (e) {}
     }).catch(function (e) {
@@ -687,9 +692,9 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '<hr><div class="sub">شكراً لطلبكم</div>' +
     '</div>';
   }
-  function doPrintHtml(html) {
+  function doPrintHtml(html, mode) {
     var pa = $('printarea');
-    pa.className = 'a4';
+    pa.className = mode === 'r80' ? 'r80' : 'a4';
     pa.innerHTML = html;
     setTimeout(function () { window.print(); }, 120);
   }
@@ -947,6 +952,29 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         $('cxerr').textContent = 'مش قادر أغيّر الحالة.';
       }
     }).catch(function () { $('cxok').disabled = false; $('cxerr').textContent = 'النت قطع.'; });
+  }
+
+  /* ---------- تذكرة المطبخ: أصناف وكميات، بدون أي فلوس ---------- */
+  function kitchenHTML(o) {
+    var lines = String(o.items || '').split(' | ').filter(Boolean).map(function (x) {
+      var m = x.match(/^(\d+)×\s*(.*?)\s*=\s*\d+$/);
+      if (m) return '<div class="row it"><span class="big">' + m[1] + '×</span><span>' + esc(m[2]) + '</span></div>';
+      return '<div class="it">' + esc(x) + '</div>';
+    }).join('');
+    var who = o.type === 'صالة' ? ('ترابيزة ' + (o.table || '؟')) : ((o.name || '') + (o.type === 'دليفري' ? ' · دليفري' : ' · تيك أواي'));
+    return '<div class="rc">' +
+      '<div class="nm">المطبخ</div><hr>' +
+      '<div class="row"><span class="big">' + esc(o.id) + '</span><span class="big">' + esc(who) + '</span></div>' +
+      '<div class="row"><span>' + esc(o.time || '') + '</span><span></span></div>' +
+      '<hr>' + lines + '<hr>' +
+      (o.note ? '<div>ملاحظات: ' + esc(o.note) + '</div><hr>' : '') +
+    '</div>';
+  }
+  function fireKitchen(id, row) {
+    return post({ action: 'kticket', token: TOKEN, id: id, row: row }).then(function (r) {
+      if (r && r.ok && r.first && r.order) doPrintHtml(kitchenHTML(r.order), 'r80');
+      return r;
+    }).catch(function () {});
   }
 
   /* ---------- كوبونات: the admin makes the codes ---------- */
@@ -1327,6 +1355,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       b.disabled = false;
       if (r && r.ok) {
         $('tillerr').textContent = ''; closeTill(); refresh();
+        fireKitchen(r.id, r.row);
         // every new order rings, the cashier's own included: the bell is for whoever is not looking
         if (r.id) { SEEN[r.id] = 1; try { localStorage.setItem(LS_SEEN, JSON.stringify(SEEN)); } catch (e) {} }
         $('bantxt').textContent = 'طلب جديد وصل';
