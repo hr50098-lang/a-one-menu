@@ -867,7 +867,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '<div><div class="k">الإجمالي</div><div class="v">' + ACC.total + ' ج.م</div></div></div>' +
       '<div class="spl">' +
         '<div class="r"><span>صالة</span><span>' + g('صالة').n + ' طلب · ' + g('صالة').t + ' ج.م</span></div>' +
-        '<div class="r"><span>استلام</span><span>' + g('استلام').n + ' طلب · ' + g('استلام').t + ' ج.م</span></div>' +
+        '<div class="r"><span>تيك أواي</span><span>' + (g('تيك أواي').n || g('استلام').n) + ' طلب · ' + (g('تيك أواي').t || g('استلام').t) + ' ج.م</span></div>' +
         '<div class="r"><span>دليفري</span><span>' + g('دليفري').n + ' طلب · ' + g('دليفري').t + ' ج.م</span></div>' +
         '<div class="r cx"><span>ملغي (مش داخل في الإجمالي)</span><span>' + ACC.cancelledCount + ' طلب · ' + ACC.cancelledTotal + ' ج.م</span></div>' +
       '</div>';
