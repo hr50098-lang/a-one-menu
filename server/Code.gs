@@ -108,6 +108,10 @@ function doPost(e) {
     if (a === 'rstop') return json_(rstop_(d));
     if (a === 'rdel') return json_(rdel_(d));
     if (a === 'riderpay') return json_(riderPay_(d));
+    if (a === 'cust') return json_(cust_(d));
+    if (a === 'custlist') return json_(custList_(d));
+    if (a === 'custadj') return json_(custAdj_(d));
+    if (a === 'custrate') return json_(custRate_(d));
     if (a === 'ccdel') return json_(couponDel_(d));
     if (a === 'fixtreas') return json_(fixTreas_(d));
     if (a === 'voucher') return json_(voucher_(d));
@@ -413,6 +417,10 @@ function setStatus_(d) {
     var pay = String(d.pay || '').trim() || 'كاش';
     if (!PAYS[pay]) return { ok: false, error: 'pay' };
     sh.getRange(row, 23).setNumberFormat('@').setValue(pay);
+    try {
+      var ph = String(sh.getRange(row, 6).getValue() || '');
+      if (ph) custTouch_(ph, String(sh.getRange(row, 5).getValue() || ''), Number(sh.getRange(row, 9).getValue()) || 0);
+    } catch (e) {}
   }
   sh.getRange(row, 11).setValue(status);
   return { ok: true, cancelledAt: stamp, pay: status === 'سداد' ? String(sh.getRange(row, 23).getValue() || 'كاش') : '' };
@@ -1505,6 +1513,81 @@ function fixTreas_(d) {
   var v3 = sh.getDataRange().getValues();
   return { ok: true, apply: true, adminId: adminId, selfMoves: selfMoves, before: before,
     after: v3.slice(1).map(function (r) { return [String(r[0]), String(r[1]), String(r[2]), String(r[3])]; }) };
+}
+
+/* ---------- العملاء: a phone number is the customer, and the points are the server's ---------- */
+var CUST_SHEET = 'customers';
+function custs_() { return sheetNamed_(CUST_SHEET, ['phone', 'name', 'points', 'spent', 'orders', 'last', 'created']); }
+function pointRate_() {
+  var r = Number(PropertiesService.getScriptProperties().getProperty('POINT_RATE')) || 0;
+  return r > 0 ? r : 10;
+}
+function custFind_(phone) {
+  var want = String(phone || '').replace(/[^0-9]/g, '');
+  if (!want) return null;
+  var v = custs_().getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]).replace(/[^0-9]/g, '') !== want) continue;
+    return { row: i + 1, phone: String(v[i][0]), name: String(v[i][1] || ''), points: Number(v[i][2]) || 0,
+      spent: Number(v[i][3]) || 0, orders: Number(v[i][4]) || 0, last: v[i][5] || '' };
+  }
+  return null;
+}
+function custTouch_(phone, name, amount) {
+  var ph = String(phone || '').replace(/[^0-9]/g, '');
+  if (!ph) return null;
+  var sh = custs_();
+  var rec = custFind_(ph);
+  var rate = pointRate_();
+  var pts = Math.floor((Number(amount) || 0) / rate);
+  if (!rec) {
+    sh.appendRow([ph, String(name || ''), pts, Number(amount) || 0, 1, new Date(), new Date()]);
+    sh.getRange(sh.getLastRow(), 1).setNumberFormat('@');
+    return { phone: ph, points: pts, added: pts };
+  }
+  var np = rec.points + pts;
+  sh.getRange(rec.row, 2).setValue(String(name || rec.name || ''));
+  sh.getRange(rec.row, 3).setValue(np);
+  sh.getRange(rec.row, 4).setValue(rec.spent + (Number(amount) || 0));
+  sh.getRange(rec.row, 5).setValue(rec.orders + 1);
+  sh.getRange(rec.row, 6).setValue(new Date());
+  return { phone: ph, points: np, added: pts };
+}
+function cust_(d) {
+  if (!who_(d.token)) return { ok: false, error: 'auth' };
+  var rec = custFind_(d.phone);
+  if (!rec) return { ok: false, error: 'none' };
+  var mine = rows_().filter(function (o) { return String(o.phone || '').replace(/[^0-9]/g, '') === String(d.phone || '').replace(/[^0-9]/g, ''); });
+  mine.sort(function (a, b) { return b.ts - a.ts; });
+  return { ok: true, customer: rec, rate: pointRate_(),
+    recent: mine.slice(0, 8).map(function (o) { return { id: o.id, time: o.time, total: Number(o.total) || 0, type: normType_(o.type), status: o.status }; }) };
+}
+function custList_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var v = custs_().getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) {
+    if (!String(v[i][0] || '').trim()) continue;
+    out.push({ phone: String(v[i][0]), name: String(v[i][1] || ''), points: Number(v[i][2]) || 0,
+      spent: Number(v[i][3]) || 0, orders: Number(v[i][4]) || 0 });
+  }
+  out.sort(function (a, b) { return b.spent - a.spent; });
+  return { ok: true, customers: out.slice(0, 300), rate: pointRate_() };
+}
+function custAdj_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var rec = custFind_(d.phone);
+  if (!rec) return { ok: false, error: 'none' };
+  var pts = Number(d.points) || 0;
+  var np = Math.max(0, rec.points + pts);
+  custs_().getRange(rec.row, 3).setValue(np);
+  return { ok: true, points: np };
+}
+function custRate_(d) {
+  var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
+  var r = Number(d.rate) || 0;
+  if (r < 1 || r > 1000) return { ok: false, error: 'rate' };
+  PropertiesService.getScriptProperties().setProperty('POINT_RATE', String(r));
+  return { ok: true, rate: r };
 }
 
 /* ---------- الرُكّاب: a delivery order carries the rider who took it, and his cash is not the till's ---------- */
