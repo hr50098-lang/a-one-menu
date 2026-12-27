@@ -1456,7 +1456,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (!cs.length) html = '<div class="tcard">مفيش كاشيرين</div>';
     cs.forEach(function (c) {
       var diff = Number(c.diff) || 0;
-      var diffTxt = diff === 0 ? 'مطابق' : (diff > 0 ? ('ناقص ' + diff) : ('زيادة ' + (-diff)));
+      var diffTxt = diff === 0 ? 'مطابق' : (diff > 0 ? ('ناقص ' + diff + ' ج.م') : ('زيادة ' + (-diff) + ' ج.م'));
       var diffCls = diff === 0 ? '' : 'off';
       html += '<div class="clcard">' +
         '<div class="clhead"><b>' + esc(c.name || c.user) + '</b><span>' + c.count + ' طلب</span>' +
@@ -1465,7 +1465,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
           '<div class="r"><span>إجمالي اليوم</span><span>' + (Number(c.dayTotal) || 0) + ' ج.م</span></div>' +
           '<div class="r"><span>اترحّل</span><span>' + (Number(c.transferred) || 0) + ' ج.م</span></div>' +
           '<div class="r"><span>في الخزنة دلوقتي</span><span>' + (Number(c.till) || 0) + ' ج.م</span></div>' +
-          '<div class="r ' + diffCls + '"><span>الفرق</span><span>' + diffTxt + ' ج.م</span></div>' +
+          '<div class="r ' + diffCls + '"><span>الفرق</span><span>' + diffTxt + '</span></div>' +
         '</div>';
       if ((Number(c.till) || 0) > 0) {
         html += '<div class="tacts"><button data-pay="' + esc(c.user) + '" data-amt="' + (Number(c.till) || 0) + '">رحّل ' + (Number(c.till) || 0) + ' ج.م</button></div>';
