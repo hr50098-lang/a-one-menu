@@ -1523,19 +1523,25 @@ function pointRate_() {
   var r = Number(PropertiesService.getScriptProperties().getProperty('POINT_RATE')) || 0;
   return r > 0 ? r : 10;
 }
+function phoneKey_(v) {
+  var d = String(v || '').replace(/[^0-9]/g, '');
+  d = d.replace(/^0+/, '');                 // 01099998888 and 1099998888 are the same customer
+  if (d.length > 10) d = d.slice(-10);
+  return d;
+}
 function custFind_(phone) {
-  var want = String(phone || '').replace(/[^0-9]/g, '');
+  var want = phoneKey_(phone);
   if (!want) return null;
   var v = custs_().getDataRange().getValues();
   for (var i = 1; i < v.length; i++) {
-    if (String(v[i][0]).replace(/[^0-9]/g, '') !== want) continue;
+    if (phoneKey_(v[i][0]) !== want) continue;
     return { row: i + 1, phone: String(v[i][0]), name: String(v[i][1] || ''), points: Number(v[i][2]) || 0,
       spent: Number(v[i][3]) || 0, orders: Number(v[i][4]) || 0, last: v[i][5] || '' };
   }
   return null;
 }
 function custTouch_(phone, name, amount) {
-  var ph = String(phone || '').replace(/[^0-9]/g, '');
+  var ph = phoneKey_(phone);
   if (!ph) return null;
   var sh = custs_();
   var rec = custFind_(ph);
@@ -1558,7 +1564,7 @@ function cust_(d) {
   if (!who_(d.token)) return { ok: false, error: 'auth' };
   var rec = custFind_(d.phone);
   if (!rec) return { ok: false, error: 'none' };
-  var mine = rows_().filter(function (o) { return String(o.phone || '').replace(/[^0-9]/g, '') === String(d.phone || '').replace(/[^0-9]/g, ''); });
+  var mine = rows_().filter(function (o) { return phoneKey_(o.phone) === phoneKey_(d.phone); });
   mine.sort(function (a, b) { return b.ts - a.ts; });
   return { ok: true, customer: rec, rate: pointRate_(),
     recent: mine.slice(0, 8).map(function (o) { return { id: o.id, time: o.time, total: Number(o.total) || 0, type: normType_(o.type), status: o.status }; }) };
