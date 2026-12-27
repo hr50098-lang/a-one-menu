@@ -262,6 +262,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <button data-v="acc">الحسابات</button>
         <button data-v="treas" id="vt">الخزن</button>
         <button data-v="places" id="vplaces">الأماكن</button>
+        <button data-v="closes" id="vcloses">الشيفتات</button>
       </div>
       <div class="tabs" id="tabs">
         <button data-f="all" class="on">الكل <span class="n" id="n-all">0</span></button>
@@ -307,6 +308,10 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <div class="tacts"><button id="apwbtn">تغيير باسورد الأدمن</button></div>
         <div class="cxerr" id="aperr"></div>
       </div>
+    </div>
+    <div id="closesview" style="display:none">
+      <div id="closelist"></div>
+      <div id="closedetail" style="display:none"></div>
     </div>
     <div id="placesview" style="display:none">
       <div class="tform">
@@ -583,7 +588,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('gate').style.display = 'none';
     $('app').style.display = '';
     $('soundbtn').textContent = SOUND ? 'الجرس: شغال' : 'الجرس: مقفول';
-    if (!ISADMIN) { $('vplaces').style.display = 'none'; $('vt').style.display = 'none'; $('editlink').style.display = 'none'; }
+    if (!ISADMIN) { $('vplaces').style.display = 'none'; $('vt').style.display = 'none'; $('editlink').style.display = 'none'; $('vcloses').style.display = 'none'; }
     loadPlaces();
     if (!MENU) fetch('menu.json').then(function (r) { return r.json(); }).then(function (m) { MENU = m; }).catch(function () {});
     startPolling();
@@ -808,10 +813,12 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('accview').style.display = (v === 'acc') ? '' : 'none';
     $('treasview').style.display = (v === 'treas') ? '' : 'none';
     $('placesview').style.display = (v === 'places') ? '' : 'none';
+    $('closesview').style.display = (v === 'closes') ? '' : 'none';
     [].slice.call($('views').children).forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     if (v === 'acc') loadAcc();
     if (v === 'treas') { loadTreas(); loadShop(); }
     if (v === 'places') loadPlaces().then(renderPlaces);
+    if (v === 'closes') loadCloses();
   }
   $('views').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-v]'); if (!b) return;
@@ -1004,6 +1011,74 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 
   /* ---------- treasuries (admin) ---------- */
   var TEDIT = '';
+  /* ---------- closed shifts (history, always available) ---------- */
+  function dt(ms) {
+    if (!ms) return '';
+    var d = new Date(ms);
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function loadCloses() {
+    $('closedetail').style.display = 'none';
+    $('closelist').style.display = '';
+    $('closelist').innerHTML = '<div class="tcard">بيتحمّل…</div>';
+    post({ action: 'closes', token: TOKEN }).then(function (r) {
+      if (!r || !r.ok) { $('closelist').innerHTML = '<div class="tcard">مش قادر أجيب الشيفتات</div>'; return; }
+      var list = (r.closes || []).slice().reverse();
+      $('closelist').innerHTML = list.length ? list.map(function (c) {
+        return '<div class="tcard">' +
+          '<span class="num">' + esc(c.id) + '</span>' +
+          '<span class="grow">خزنة ' + esc(c.cashier) + ' · ' + dt(c.from) + ' → ' + dt(c.to) + '</span>' +
+          '<span>' + c.count + ' طلب</span>' +
+          '<span class="bal">' + c.total + ' ج.م</span>' +
+          '<button data-cd="' + esc(c.id) + '">التفاصيل</button>' +
+        '</div>';
+      }).join('') : '<div class="tcard">مفيش شيفتات مقفولة</div>';
+    }).catch(function () { $('closelist').innerHTML = '<div class="tcard">النت قطع</div>'; });
+  }
+  function loadCloseDetail(id) {
+    $('closedetail').innerHTML = '<div class="tcard">بيتحمّل…</div>';
+    $('closedetail').style.display = '';
+    $('closelist').style.display = 'none';
+    post({ action: 'closeorders', token: TOKEN, id: id }).then(function (r) {
+      if (!r || !r.ok) { $('closedetail').innerHTML = '<div class="tcard">مش قادر أجيب الشيفت</div>'; return; }
+      var c = r.close, ord = r.orders || [], mv = r.moves || [], vo = r.vouchers || [];
+      var rows = ord.length ? ord.map(function (o) {
+        return '<div class="tcard">' +
+          '<span class="num">' + esc(o.id) + '</span>' +
+          '<span class="grow">' + esc(o.type) + (o.table ? ' · ترابيزة ' + esc(o.table) : '') +
+            (o.name ? ' · ' + esc(o.name) : '') + ' · ' + esc(o.time) + '</span>' +
+          '<span>' + esc(o.status) + '</span>' +
+          '<span class="bal">' + (Number(o.total) || 0) + ' ج.م</span>' +
+        '</div>';
+      }).join('') : '<div class="tcard">مفيش طلبات في الشيفت ده</div>';
+      var moves = mv.length ? mv.map(function (m) {
+        return '<div class="tcard"><span class="grow">' + esc(m.note || m.kind) + '</span>' +
+          '<span class="bal">' + m.amount + ' ج.م</span></div>';
+      }).join('') : '<div class="tcard">مفيش حركات فلوس</div>';
+      var vou = vo.length ? vo.map(function (x) {
+        return '<div class="tcard"><span class="grow">' + esc(x.note || 'اذن صرف') + '</span>' +
+          '<span class="bal">' + x.amount + ' ج.م</span></div>';
+      }).join('') : '<div class="tcard">مفيش أذون صرف</div>';
+      $('closedetail').innerHTML =
+        '<div class="tcard"><span class="grow"><b>شيفت ' + esc(c.id) + ' · خزنة ' + esc(c.cashier) + '</b></span>' +
+          '<button id="clback">رجوع</button></div>' +
+        '<div class="tcard"><span class="grow">من ' + dt(c.from) + ' لـ ' + dt(c.to) + '</span>' +
+          '<span>' + c.count + ' طلب</span><span class="bal">' + c.total + ' ج.م</span></div>' +
+        '<div class="tcard"><span class="grow">صالة ' + c.dine + ' · استلام ' + c.pickup + ' · دليفري ' + c.delivery + '</span></div>' +
+        '<div class="tcard"><span class="grow">ملغي ' + c.cancelled + ' طلب</span><span class="bal">' + c.cancelledT + ' ج.م</span></div>' +
+        '<div class="tcard"><span class="grow"><b>الصافي بعد الأذون</b></span><span class="bal">' + r.net + ' ج.م</span></div>' +
+        '<div style="margin:14px 0 6px;color:var(--gold-l);font-weight:900">الطلبات</div>' + rows +
+        '<div style="margin:14px 0 6px;color:var(--gold-l);font-weight:900">الفلوس</div>' + moves +
+        '<div style="margin:14px 0 6px;color:var(--gold-l);font-weight:900">أذون الصرف</div>' + vou;
+      var b = $('clback'); if (b) b.addEventListener('click', function () { loadCloses(); });
+    }).catch(function () { $('closedetail').innerHTML = '<div class="tcard">النت قطع</div>'; });
+  }
+  $('closelist').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-cd]'); if (!b) return;
+    loadCloseDetail(b.dataset.cd);
+  });
+
   /* ---------- shop open / closed ---------- */
   function loadShop() {
     return post({ action: 'shopstate', key: KEY, token: TOKEN }).then(function (r) {
