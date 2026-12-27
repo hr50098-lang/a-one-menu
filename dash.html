@@ -615,6 +615,50 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
       .then(function (r) { return r.json(); });
   }
+  /* ---------- أوفلاين: الطلب بيتحفظ على الجهاز وبيتبعت لوحده أول ما النت يرجع ---------- */
+  var LS_Q = 'aone_queue', LS_QC = 'aone_pending_close';
+  function qLoad() { try { return JSON.parse(localStorage.getItem(LS_Q) || '[]') || []; } catch (e) { return []; } }
+  function qSave(a) { try { localStorage.setItem(LS_Q, JSON.stringify(a)); } catch (e) {} qPaint(); }
+  function qAdd(it) { var a = qLoad(); a.push(it); qSave(a); }
+  function qPaint() {
+    var a = qLoad(), bad = 0, good = 0;
+    a.forEach(function (x) { if (x.bad) bad++; else good++; });
+    var bar = $('offbar'); if (!bar) return;
+    if (!good && !bad) { bar.style.display = 'none'; return; }
+    bar.style.display = 'flex';
+    var t = good ? (good === 1 ? 'طلب محفوظ على الجهاز — هيتبعت لوحده أول ما النت يرجع'
+      : (good + ' طلبات محفوظة على الجهاز — هتتبعت لوحدها أول ما النت يرجع')) : '';
+    if (bad) t += (t ? ' · ' : '') + (bad + ' طلب محفوظ محتاج مراجعة');
+    $('offtxt').textContent = t;
+  }
+  function qSync() {
+    var a = qLoad();
+    var good = a.filter(function (x) { return !x.bad; });
+    if (!good.length) { qPaint(); return Promise.resolve(); }
+    var it = good[0];
+    return post(it.body).then(function (r) {
+      var cur = qLoad();
+      if (r && r.ok) {
+        var idx = cur.indexOf(it); if (idx < 0) idx = cur.findIndex(function (x) { return x.cid === it.cid; });
+        if (idx >= 0) cur.splice(idx, 1);
+        qSave(cur);
+        if (r.mismatch) say('طلب كان محفوظ اتحسب على السيرفر بـ' + r.total + ' ج.م بدل ' + r.mismatch, 'فرق سعر');
+        refresh();
+        return qSync();
+      }
+      if (r && (r.error === 'closed' || r.error === 'menu' || r.error === 'auth' || r.error === 'item' || r.error === 'opt')) { qPaint(); return; }
+      cur.forEach(function (x) { if (x.cid === it.cid) x.bad = (r && r.error) || 'error'; });
+      qSave(cur);
+      say('طلب محفوظ محتاج مراجعة: ' + ((r && r.error) || 'خطأ'), 'أوفلاين');
+      return qSync();
+    }).catch(function () { qPaint(); });
+  }
+  function qFlushClose() {
+    if (!localStorage.getItem(LS_QC)) return Promise.resolve();
+    return post({ action: 'shiftclose', token: TOKEN }).then(function (r) {
+      if (r && r.ok) { localStorage.removeItem(LS_QC); say('الشيفت اللي كان محفوظ اترحّل', 'أوفلاين'); loadShift(); }
+    }).catch(function () {});
+  }
   function loadOrders() {
     return post({ action: 'list', key: KEY, token: TOKEN }).then(function (res) {
       if (!res || !res.ok) throw new Error(res && res.error === 'auth' ? 'auth' : 'bad');
@@ -1689,11 +1733,30 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         body.rider = (($('trider') || {}).value || '').trim();
       }
     }
+    var cid = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    body.cid = cid;
+    body.clientTotal = Number(String(($('tilltotal') || {}).textContent || '').replace(/[^0-9.]/g, '')) || 0;
+    var TYPEN = { dine: 'صالة', pickup: 'تيك أواي', delivery: 'دليفري' };
+    function queueIt() {
+      b.disabled = false;
+      var itemsTxt = TILL.items.map(function (l) { return l.qty + '× ' + l.name + ' = ' + (l.qty * l.price); }).join(' | ');
+      qAdd({ cid: cid, at: Date.now(), total: body.clientTotal, body: body });
+      try {
+        var d0 = new Date();
+        doPrintHtml(kitchenHTML({ id: 'أوفلاين', type: TYPEN[TILL.type] || 'صالة', table: body.table || '',
+          name: body.name || '', items: itemsTxt,
+          time: ('0' + d0.getHours()).slice(-2) + ':' + ('0' + d0.getMinutes()).slice(-2) }), 'r80');
+      } catch (e) {}
+      $('tillerr').textContent = 'النت قطع — الطلب اتحفظ على الجهاز واتطبع';
+      closeTill(); qPaint();
+    }
+    if (!navigator.onLine) { queueIt(); return; }
     post(body).then(function (r) {
       b.disabled = false;
       if (r && r.ok) {
         $('tillerr').textContent = ''; closeTill(); refresh();
         fireKitchen(r.id, r.row);
+        if (r.mismatch) say('الأوردر اتحسب على السيرفر بـ' + r.total + ' ج.م بدل ' + r.mismatch, 'فرق سعر');
         // every new order rings, the cashier's own included: the bell is for whoever is not looking
         if (r.id) { SEEN[r.id] = 1; try { localStorage.setItem(LS_SEEN, JSON.stringify(SEEN)); } catch (e) {} }
         $('bantxt').textContent = 'طلب جديد وصل';
@@ -1701,7 +1764,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         startRing();
       }
       else $('tillerr').textContent = 'مش قادر أرسل الأوردر';
-    }).catch(function () { b.disabled = false; $('tillerr').textContent = 'النت قطع'; });
+    }).catch(function () { queueIt(); });
   }
   function refresh() {
     loadOrders().then(function (l) { ORDERS = l; render(); }).catch(function () {});
@@ -1723,7 +1786,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         post({ action: 'shiftclose', token: TOKEN }).then(function (r) {
           if (r && r.ok) { say('اترحّل: ' + r.summary.count + ' طلب · ' + r.summary.total + ' ج.م'); loadShift(); }
           else say('مش قادر أأرّحل الشيفت');
-        }).catch(function () { say('النت قطع'); });
+        }).catch(function () { try { localStorage.setItem(LS_QC, '1'); } catch (e) {} say('النت قطع — الترحيل اتحفظ وهيتبعت أول ما النت يرجع', 'أوفلاين'); qPaint(); });
       });
       return;
     } else {
@@ -2245,6 +2308,20 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     var d = new Date((CLDAY || clStr(new Date())) + 'T00:00:00'); d.setDate(d.getDate() + 1); loadClog(clStr(d));
   });
   $('clday').addEventListener('change', function () { if ($('clday').value) loadClog($('clday').value); });
+
+  /* ---------- شريط الأوفلاين ---------- */
+  (function offlineInit() {
+    var bar = document.createElement('div');
+    bar.id = 'offbar';
+    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:80;display:none;align-items:center;justify-content:center;gap:8px;padding:10px 12px;background:#3A2B12;color:#F6F1E6;font-weight:900;font-size:13px;border-top:1px solid #C8A24A';
+    bar.innerHTML = '<span id="offtxt"></span>';
+    document.body.appendChild(bar);
+    window.addEventListener('online', function () { qPaint(); qSync().then(qFlushClose); });
+    window.addEventListener('offline', qPaint);
+    setInterval(function () { if (qLoad().length) qSync().then(qFlushClose); }, 20000);
+    qPaint();
+    setTimeout(function () { qSync().then(qFlushClose); }, 4000);
+  })();
 })();
 </script>
 </body>
