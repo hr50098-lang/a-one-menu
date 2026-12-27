@@ -893,6 +893,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   }
   function applyRole() {
     $('vt').style.display = ISADMIN ? '' : 'none';
+    $('soundbtn').style.display = ISADMIN ? 'none' : '';
     [].slice.call($('views').children).forEach(function (b) {
       if (b.dataset.v === 'acc') b.style.display = ISADMIN ? '' : 'none';
     });

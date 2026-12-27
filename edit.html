@@ -386,6 +386,15 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
     return JSON.parse(JSON.stringify(D, function (k, v) { return k.charAt(0) === '_' ? undefined : v; }));
   }
 
+  function pushPrices(payload) {
+    try {
+      var t = '';
+      try { t = localStorage.getItem('aone_token') || ''; } catch (e2) {}
+      if (!t) return;
+      var m = JSON.parse(payload);
+      fetch(API, { method: 'POST', body: JSON.stringify({ action: 'menuset', token: t, menu: m }) }).catch(function () {});
+    } catch (e3) {}
+  }
   function save() {
     if (!D) return;
     status('بيتحفظ…');
@@ -417,6 +426,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
       })
       .then(function (res) {
         sha = res.content.sha;
+        pushPrices(payload);
         // drop helper fields locally too
         D = clean();
         renderSections();
@@ -487,7 +497,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   /* ---------- A5 PDF export ---------- */
   var QR_URL = 'https://is.gd/u4biFF';
 
-  var API = 'https://script.google.com/macros/s/AKfycbyVIhtsDYuptTfOIj_dtPrvcuPEBQ1ysSIRjxAyZOjZKD3frhcUe1PT7vb8LRHdrfkA/exec';
+  var API = 'https://script.google.com/macros/s/AKfycbwzJu4PLcjwtusJjoZg2UVCzXD1MZlqVk6r9-WiqKvlcIsLFQKgxPGLf7Bo0cHEaNKD/exec';
 
   function setCancelPw() {
     var oldp = ($('pwold').value || '').trim();
