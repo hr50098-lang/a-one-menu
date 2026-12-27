@@ -1032,6 +1032,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
           '<span>' + c.count + ' طلب</span>' +
           '<span class="bal">' + c.total + ' ج.م</span>' +
           '<button data-cd="' + esc(c.id) + '">التفاصيل</button>' +
+          ((Number(c.count) === 0 && Number(c.total) === 0) ? '<button data-cl2="' + esc(c.id) + '">حذف</button>' : '') +
         '</div>';
       }).join('') : '<div class="tcard">مفيش شيفتات مقفولة</div>';
     }).catch(function () { $('closelist').innerHTML = '<div class="tcard">النت قطع</div>'; });
@@ -1075,6 +1076,18 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }).catch(function () { $('closedetail').innerHTML = '<div class="tcard">النت قطع</div>'; });
   }
   $('closelist').addEventListener('click', function (e) {
+    var d2 = e.target.closest('button[data-cl2]');
+    if (d2) {
+      var cid = d2.dataset.cl2;
+      ask('تحذف الشيفت ' + cid + ' الفاضي؟', 'حذف شيفت', function () {
+        post({ action: 'cdel', token: TOKEN, id: cid }).then(function (r) {
+          if (r && r.ok) loadCloses();
+          else if (r && r.error === 'has') say('الشيفت ده فيه طلبات أو فلوس، مش هيتحذف');
+          else say('مش قادر أحذف');
+        }).catch(function () { say('النت قطع'); });
+      });
+      return;
+    }
     var b = e.target.closest('button[data-cd]'); if (!b) return;
     loadCloseDetail(b.dataset.cd);
   });
