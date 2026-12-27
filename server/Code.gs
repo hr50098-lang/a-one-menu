@@ -1406,8 +1406,14 @@ function fixTreas_(d) {
     for (var q = 1; q < v2.length; q++) { var mm2 = String(v2[q][0]).match(/^T(\d+)$/); if (mm2) maxN = Math.max(maxN, Number(mm2[1])); }
     sh.appendRow([adminId || ('T' + (maxN + 1)), 'خزنة الأدمن', 'admin', 'admin', new Date()]);
   }
+  // a transfer from a treasury to itself is not money moving: drop those lines
+  var mvx = movSheet_(), mv2 = mvx.getDataRange().getValues(), selfMoves = 0;
+  for (var z = mv2.length - 1; z >= 1; z--) {
+    var f0 = String(mv2[z][2] || ''), t0 = String(mv2[z][3] || '');
+    if (f0 && t0 && f0 === t0) { mvx.deleteRow(z + 1); selfMoves++; }
+  }
   var v3 = sh.getDataRange().getValues();
-  return { ok: true, apply: true, adminId: adminId, before: before,
+  return { ok: true, apply: true, adminId: adminId, selfMoves: selfMoves, before: before,
     after: v3.slice(1).map(function (r) { return [String(r[0]), String(r[1]), String(r[2]), String(r[3])]; }) };
 }
 
