@@ -161,6 +161,9 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     color:var(--gold-l);font:800 13px/1 inherit;font-family:inherit;cursor:pointer}
   .cxwhy button.on{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
   .cxerr{min-height:18px;margin-top:10px;font-size:12.5px;font-weight:800;color:#F0A0A0}
+  #payopts button{padding:14px 0;border-radius:12px;border:1px solid var(--line);background:#141009;
+    color:var(--gold-l);font:800 14px/1 inherit;font-family:inherit;cursor:pointer}
+  #payopts button:active{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02}
   .cxbtns{display:flex;gap:10px;margin-top:14px}
   .cxbtns button{flex:1;padding:14px 0;border-radius:12px;border:1px solid var(--line);background:#141009;color:var(--gold-l);font:800 14px/1 inherit;font-family:inherit;cursor:pointer}
   #cxok{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
@@ -432,6 +435,18 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     <div class="cxbtns" style="margin-top:12px"><button id="tmapback">رجوع</button></div>
   </div>
 </div>
+<div class="cxmodal" id="paymodal">
+  <div class="cxbox">
+    <h3>طريقة الدفع</h3>
+    <div id="payopts" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+      <button data-p="كاش">كاش</button>
+      <button data-p="انستاباي">انستاباي</button>
+      <button data-p="فيزا">فيزا</button>
+      <button data-p="محفظة">محفظة</button>
+    </div>
+    <div class="cxbtns"><button id="payback">رجوع</button></div>
+  </div>
+</div>
 <div class="cxmodal" id="cxmodal">
   <div class="cxbox">
     <h3>باسورد الإلغاء</h3>
@@ -635,7 +650,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         (Number(o.fee) > 0 ? '<div class="items"><div><span class="q">+</span><span>دليفري</span><span class="p">' + Number(o.fee) + ' ج.م</span></div></div>' : '') +
         (o.refunds ? '<div class="who" style="color:var(--muted)">مرتجع: ' + esc(o.refunds) + '</div>' : '') +
         '<div class="tot"><span>الإجمالي</span><b>' + (Number(o.total) || 0) + ' ج.م</b>' +
-          '<span class="status ' + (SCLS[s] || 's-new') + '">' + esc(s) + '</span></div>' +
+          '<span class="status ' + (SCLS[s] || 's-new') + '">' + esc(s) + '</span>' +
+          (o.pay ? '<span class="status s-done" style="margin-right:6px">' + esc(o.pay) + '</span>' : '') + '</div>' +
         '<div class="acts">' +
           '<button data-st="استلام" data-row="' + o.row + '"' + (s === 'استلام' ? ' class="on"' : '') +
             (s !== 'جديد' ? ' disabled' : '') + '>استلام</button>' +
@@ -649,6 +665,24 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '</div>';
     }).join('');
   }
+
+  var PAYROW = 0;
+  function sendPaid(row, pay) {
+    post({ action: 'status', key: KEY, token: TOKEN, row: row, status: 'سداد', pay: pay }).then(function (res) {
+      if (res && res.ok) {
+        ORDERS.forEach(function (o) { if (o.row === row) { o.status = 'سداد'; o.pay = pay; } });
+        render();
+      } else if (res && res.error === 'pay') say('طريقة الدفع مش معروفة.');
+      else say('مش قادر أسجّل السداد.');
+    }).catch(function () { say('النت قطع.'); });
+  }
+  $('payopts').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-p]'); if (!b) return;
+    $('paymodal').classList.remove('on');
+    sendPaid(PAYROW, b.dataset.p);
+    PAYROW = 0;
+  });
+  $('payback').addEventListener('click', function () { $('paymodal').classList.remove('on'); PAYROW = 0; });
 
   /* ---------- polling ---------- */
   function tick(first) {
@@ -705,6 +739,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       (Number(o.fee) > 0 ? '<div class="row"><span>توصيل' + (o.place ? ' · ' + esc(o.place) : '') + '</span><span>' + Number(o.fee) + ' ج.م</span></div>' : '') +
       (o.coupon ? '<div class="row"><span>خصم ' + esc(o.coupon) + '</span><span>−' + (Number(o.discount) || 0) + ' ج.م</span></div>' : '') +
       '<div class="row tot"><span class="big">الإجمالي</span><span class="big">' + (Number(o.total) || 0) + ' ج.م</span></div>' +
+      (o.pay ? '<div class="row"><span>الدفع</span><span>' + esc(o.pay) + '</span></div>' : '') +
       (o.note ? '<hr><div>ملاحظات: ' + esc(o.note) + '</div>' : '') +
       '<hr><div class="sub">شكراً لطلبكم</div>' +
     '</div>';
@@ -809,6 +844,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (t.dataset.st) {
       var row = Number(t.dataset.row), st = t.dataset.st;
       if (st === 'اتلغى') { openCancel(row); return; }
+      if (st === 'سداد') { PAYROW = row; $('paymodal').classList.add('on'); return; }
       var body = { action: 'status', key: KEY, token: TOKEN, row: row, status: st };
       post(body).then(function (res) {
         if (res && res.ok) {
@@ -1201,6 +1237,13 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       '<div class="r"><span>قيمة الأصناف</span><span>' + (Number(s0.itemsTotal) || 0) + ' ج.م</span></div>' +
       '<div class="r"><span>التوصيل</span><span>' + (Number(s0.feesTotal) || 0) + ' ج.م</span></div>' +
       '<div class="r"><span>الإجمالي</span><span><b>' + (Number(s0.total) || 0) + ' ج.م</b></span></div>' +
+      (function () {
+        var bp = s0.byPay || {}, out = '';
+        ['كاش', 'انستاباي', 'فيزا', 'محفظة'].forEach(function (k) {
+          if (Number(bp[k])) out += '<div class="r"><span>' + k + '</span><span>' + Number(bp[k]) + ' ج.م</span></div>';
+        });
+        return out;
+      })() +
       '<div class="r"><span>خصومات الكوبونات</span><span>' + (Number(s0.discountsTotal) || 0) + ' ج.م</span></div>' +
       '<div class="r cx"><span>مرتجع</span><span>' + (Number(s0.returnsTotal) || 0) + ' ج.م</span></div>' +
       '<div class="r"><span>الصافي بعد المرتجع</span><span><b>' + (Number(s0.net) || 0) + ' ج.م</b></span></div>' +
@@ -1908,7 +1951,14 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<div class="spl" style="margin:6px 0">' +
           '<div class="r"><span>إجمالي اليوم</span><span>' + (Number(c.dayTotal) || 0) + ' ج.م</span></div>' +
           (Number(c.riderHeld) ? '<div class="r"><span>مع الرُكّاب (مش في الخزنة)</span><span>' + (Number(c.riderHeld) || 0) + ' ج.م</span></div>' : '') +
-          '<div class="r"><span>المفروض في الخزنة</span><span>' + (Number(c.tillExpected) || 0) + ' ج.م</span></div>' +
+          '<div class="r"><span>المفروض في الخزنة (كاش)</span><span>' + (Number(c.tillExpected) || 0) + ' ج.م</span></div>' +
+          (function () {
+            var bp = c.byPay || {}, out = '';
+            ['انستاباي', 'فيزا', 'محفظة'].forEach(function (k) {
+              if (Number(bp[k])) out += '<div class="r"><span>' + k + ' (مش في الدرج)</span><span>' + Number(bp[k]) + ' ج.م</span></div>';
+            });
+            return out;
+          })() +
           '<div class="r"><span>اترحّل</span><span>' + (Number(c.transferred) || 0) + ' ج.م</span></div>' +
           '<div class="r ' + diffCls + '"><span>الفرق</span><span>' + diffTxt + '</span></div>' +
         '</div>';
