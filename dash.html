@@ -409,11 +409,11 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         '<div class="tot"><span>الإجمالي</span><b>' + (Number(o.total) || 0) + ' ج.م</b>' +
           '<span class="status ' + (SCLS[s] || 's-new') + '">' + esc(s) + '</span></div>' +
         '<div class="acts">' +
-          ['جديد', 'بيتحضر', 'خلص', 'اتلغى'].map(function (st) {
+          (ISADMIN ? ['جديد', 'بيتحضر', 'خلص', 'اتلغى'] : ['جديد', 'بيتحضر', 'خلص']).map(function (st) {
             return '<button data-st="' + st + '" data-row="' + o.row + '"' + (st === s ? ' class="on"' : '') + '>' + st + '</button>';
           }).join('') +
           '<button data-print="' + o.row + '">طباعة</button>' +
-          '<button class="ghost" data-del="' + o.row + '">حذف</button>' +
+          (ISADMIN ? '<button class="ghost" data-del="' + o.row + '">حذف</button>' : '') +
         '</div>' +
       '</div>';
     }).join('');
@@ -589,14 +589,14 @@ body.flash{animation:fl 1s steps(2,end) infinite}
 
   /* ---------- sign in ---------- */
   var LS_TOKEN = 'aone_token';
-  var TOKEN = '', ME = null, PICK = '';
+  var TOKEN = '', ME = null, PICK = '', ISADMIN = false;
   function sbody(extra) { var b = { token: TOKEN }; for (var k in extra) b[k] = extra[k]; return b; }
   function whoami() { return post({ action: 'whoami', token: TOKEN }); }
   function loginAs(user, pw) {
     $('gateerr').textContent = '';
     return post({ action: 'login', user: user, pw: pw }).then(function (r) {
       if (!r || !r.ok) { $('gateerr').textContent = 'الباسورد مش صح.'; return false; }
-      TOKEN = r.token; ME = { user: r.user, name: r.name, role: r.role };
+      TOKEN = r.token; ME = { user: r.user, name: r.name, role: r.role }; ISADMIN = (r.role === 'admin');
       try { localStorage.setItem(LS_TOKEN, TOKEN); } catch (e) {}
       try { localStorage.setItem('aone_me', JSON.stringify(ME)); } catch (e) {}
       $('who').textContent = (ME.role === 'admin' ? 'المدير · ' : '') + (ME.name || ME.user);
@@ -605,8 +605,9 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     }).catch(function () { $('gateerr').textContent = 'النت قطع.'; return false; });
   }
   function startApp() {
-    $('neworder').style.display = '';
-    loadShift();
+    ISADMIN = !!(ME && ME.role === 'admin');
+    $('neworder').style.display = ISADMIN ? 'none' : '';
+    if (!ISADMIN) loadShift();
     loadOrders().then(function (list) {
       var fresh = baseline(list);
       ORDERS = list; render(); showApp();
@@ -759,6 +760,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     $('tillitems').innerHTML = out.length ? out.map(function (it) {
       var label = it.name + (it.desc ? ' · ' + it.desc : '');
       return '<div class="titem" data-n="' + esc(label) + '" data-p="' + esc(it.price) + '">' +
+        (it.photo ? '<img src="' + esc(it.photo) + '" alt="" style="width:100%;height:86px;object-fit:cover;border-radius:8px;margin-bottom:7px;display:block">' : '') +
         '<div class="n">' + esc(it.name) + '</div>' +
         (it.desc ? '<div class="d" style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:2px">' + esc(it.desc) + '</div>' : '') +
         '<div class="p">' + esc(it.price) + ' ج.م</div></div>';
@@ -868,7 +870,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   if (TOKEN) {
     whoami().then(function (r) {
       if (r && r.ok && r.who) {
-        ME = r.who;
+        ME = r.who; ISADMIN = (ME.role === 'admin');
         $('who').textContent = (ME.role === 'admin' ? 'المدير · ' : '') + (ME.name || ME.user);
         startApp();
       } else { TOKEN = ''; try { localStorage.removeItem(LS_TOKEN); } catch (e) {} bootLogin(); }
