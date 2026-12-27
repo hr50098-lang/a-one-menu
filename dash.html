@@ -146,6 +146,18 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     color:var(--gold-l);font:700 11.5px/1 inherit;font-family:inherit}
   .accrow.cx{opacity:.55}
   @media(min-width:760px){ .views{max-width:420px} .accbtns button{font-size:13.5px} }
+
+  .cxmodal{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:60;padding:20px}
+  .cxmodal.on{display:flex}
+  .cxbox{background:#141009;border:1px solid var(--line);border-radius:18px;padding:20px;width:100%;max-width:340px;text-align:center}
+  .cxbox h3{font-size:16px;font-weight:900;color:var(--gold-l);margin-bottom:14px}
+  .cxbox input{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:#0B0A08;
+    color:#F6F1E6;font-size:20px;text-align:center;letter-spacing:6px;font-family:inherit}
+  .cxerr{min-height:18px;margin-top:10px;font-size:12.5px;font-weight:800;color:#F0A0A0}
+  .cxbtns{display:flex;gap:10px;margin-top:14px}
+  .cxbtns button{flex:1;padding:14px 0;border-radius:12px;border:1px solid var(--line);font:800 14px/1 inherit;font-family:inherit}
+  #cxok{background:linear-gradient(180deg,#EFD79B,#C8A24A);color:#140D02;border-color:transparent}
+  #cxback{background:#0B0A08;color:var(--gold-l)}
 </style>
 </head>
 <body>
@@ -201,6 +213,15 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       <div class="list" id="acclist"></div>
     </div>
     <div class="empty" id="empty" style="display:none">مفيش طلبات هنا.</div>
+  </div>
+</div>
+
+<div class="cxmodal" id="cxmodal">
+  <div class="cxbox">
+    <h3>باسورد الإلغاء</h3>
+    <input id="cxpw" type="password" inputmode="numeric" autocomplete="off" placeholder="••••">
+    <div class="cxerr" id="cxerr"></div>
+    <div class="cxbtns"><button id="cxok">تأكيد الإلغاء</button><button id="cxback">رجوع</button></div>
   </div>
 </div>
 
@@ -445,14 +466,8 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     ac();
     if (t.dataset.st) {
       var row = Number(t.dataset.row), st = t.dataset.st;
-      var extra = {};
-      if (st === 'اتلغى') {
-        var pw = prompt('باسورد الإلغاء');
-        if (!pw) return;
-        extra.pw = pw;
-      }
+      if (st === 'اتلغى') { openCancel(row); return; }
       var body = { action: 'status', key: KEY, row: row, status: st };
-      if (extra.pw) body.pw = extra.pw;
       post(body).then(function (res) {
         if (res && res.ok) { ORDERS.forEach(function (o) { if (o.row === row) { o.status = st; if (res.cancelledAt) o.cancelledAt = res.cancelledAt; } }); render(); }
         else if (res && res.error === 'pw') alert('الباسورد غلط. الطلب زي ما هو.');
@@ -483,6 +498,35 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (PRINTING) doPrint(PRINTING, b.dataset.p);
   });
   document.addEventListener('click', function () { if (SOUND && !RING) ac(); }, { once: true });
+
+  /* ---------- cancel with password ---------- */
+  var CXROW = null;
+  function openCancel(row) {
+    CXROW = row;
+    $('cxpw').value = '';
+    $('cxerr').textContent = '';
+    $('cxmodal').classList.add('on');
+    setTimeout(function () { try { $('cxpw').focus(); } catch (e) {} }, 60);
+  }
+  function closeCancel() { $('cxmodal').classList.remove('on'); CXROW = null; }
+  function doCancel() {
+    var pw = ($('cxpw').value || '').trim();
+    if (!pw) { $('cxerr').textContent = 'اكتب الباسورد'; return; }
+    $('cxok').disabled = true;
+    post({ action: 'status', key: KEY, row: CXROW, status: 'اتلغى', pw: pw }).then(function (res) {
+      $('cxok').disabled = false;
+      if (res && res.ok) {
+        ORDERS.forEach(function (o) { if (o.row === CXROW) { o.status = 'اتلغى'; if (res.cancelledAt) o.cancelledAt = res.cancelledAt; } });
+        render(); closeCancel();
+      } else if (res && res.error === 'pw') {
+        $('cxerr').textContent = 'الباسورد غلط. الطلب زي ما هو.';
+      } else if (res && res.error === 'nopw') {
+        $('cxerr').textContent = 'مفيش باسورد إلغاء متظبط. ظبطه من صفحة التعديل.';
+      } else {
+        $('cxerr').textContent = 'مش قادر أغيّر الحالة.';
+      }
+    }).catch(function () { $('cxok').disabled = false; $('cxerr').textContent = 'النت قطع.'; });
+  }
 
   /* ---------- accounts ---------- */
   var VIEW = 'orders', ACCPER = 'today', ACC = null;
@@ -555,6 +599,9 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (ACCPER !== 'custom') loadAcc();
   });
   $('accgo').addEventListener('click', loadAcc);
+  $('cxok').addEventListener('click', doCancel);
+  $('cxback').addEventListener('click', closeCancel);
+  $('cxpw').addEventListener('keydown', function (e) { if (e.key === 'Enter') doCancel(); });
   $('acclist').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-print]'); if (!b) return;
     var r = Number(b.dataset.print);
