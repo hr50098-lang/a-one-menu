@@ -275,6 +275,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
         <span id="who" style="font-size:12px;font-weight:800;color:var(--gold-l);padding:0 6px"></span>
         <button class="ic" id="shiftbtn" style="display:none">بدء شيفت</button>
         <button class="ic" id="neworder" style="display:none">+ أوردر جديد</button>
+        <button class="ic" id="tmapbtn" style="display:none">الترابيزات</button>
         <span id="shiftinfo" style="display:none;font-size:12px;font-weight:800;color:var(--muted);padding:0 6px"></span>
         <button class="ic" id="outbtn">خروج</button>
       </div>
@@ -416,6 +417,14 @@ body.flash{animation:fl 1s steps(2,end) infinite}
   </div>
 </div>
 
+<div class="cxmodal" id="tmapmodal">
+  <div class="cxbox" style="max-width:560px;text-align:right">
+    <h3 style="margin:0 0 4px">الترابيزات</h3>
+    <div id="tmapmsg" style="color:var(--muted);font-size:12px;font-weight:700;margin-bottom:8px"></div>
+    <div id="tmapgrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px"></div>
+    <div class="cxbtns" style="margin-top:12px"><button id="tmapback">رجوع</button></div>
+  </div>
+</div>
 <div class="cxmodal" id="cxmodal">
   <div class="cxbox">
     <h3>باسورد الإلغاء</h3>
@@ -872,6 +881,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
     if (ISADMIN) syncPrices();
     applyRole();
     $('neworder').style.display = ISADMIN ? 'none' : '';
+    $('tmapbtn').style.display = '';
     if (!ISADMIN) loadShift();
     loadOrders().then(function (list) {
       var fresh = baseline(list);
@@ -953,6 +963,84 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       }
     }).catch(function () { $('cxok').disabled = false; $('cxerr').textContent = 'النت قطع.'; });
   }
+
+  /* ---------- خريطة الترابيزات ---------- */
+  var TMAP = null, TMODE = '', TSRC = '';
+  function openTmap() {
+    TMODE = ''; TSRC = '';
+    $('tmapmodal').classList.add('on');
+    loadTmap();
+  }
+  function closeTmap() { $('tmapmodal').classList.remove('on'); }
+  function loadTmap() {
+    $('tmapmsg').textContent = 'بيتحمّل…';
+    post({ action: 'tmap', token: TOKEN }).then(function (r) {
+      if (!r || !r.ok) { $('tmapmsg').textContent = 'مش قادر أجيب الترابيزات'; return; }
+      TMAP = r; renderTmap();
+    }).catch(function () { $('tmapmsg').textContent = 'النت قطع'; });
+  }
+  function renderTmap() {
+    if (!TMAP) return;
+    if (!TMODE) $('tmapmsg').textContent = 'دوس على ترابيزة مشغولة تنقلها أو تدمجها';
+    var g = (TMAP.tables || []).map(function (t) {
+      var busy = t.busy;
+      var cls = busy ? 'background:#1D1509;border-color:var(--gold)' : 'background:#0B0A08';
+      var sel = (TSRC === t.num) ? 'box-shadow:0 0 0 2px var(--gold-l) inset;' : '';
+      var lbl = busy ? ('<b style="font-size:17px">' + esc(t.num) + '</b><div style="font-size:11px;color:#EFD79B;font-weight:800">' + (t.order.total || 0) + ' ج.م</div><div style="font-size:10px;color:var(--muted)">' + esc(t.order.id) + '</div>')
+        : ('<b style="font-size:17px;color:var(--muted)">' + esc(t.num) + '</b><div style="font-size:10px;color:var(--muted)">فاضية</div>');
+      return '<button data-t="' + esc(t.num) + '" data-busy="' + (busy ? '1' : '0') + '" style="' + cls + ';' + sel +
+        'border:1px solid var(--line);border-radius:12px;padding:10px 6px;color:#F6F1E6;font-family:inherit;cursor:pointer">' + lbl + '</button>';
+    }).join('');
+    $('tmapgrid').innerHTML = g;
+    $('tmapmsg').textContent = TMODE === 'move' ? ('تنقل ترابيزة ' + TSRC + ' فين؟ دوس على ترابيزة فاضية')
+      : TMODE === 'merge' ? ('تدمج ترابيزة ' + TSRC + ' في أنهي ترابيزة؟')
+      : 'دوس على ترابيزة مشغولة تنقلها أو تدمجها';
+  }
+  $('tmapgrid').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-t]'); if (!b) return;
+    var num = b.dataset.t, busy = b.dataset.busy === '1';
+    if (!TMODE) {
+      if (!busy) return;
+      TSRC = num; TMODE = 'pick';
+      $('tmapmsg').innerHTML = 'ترابيزة ' + esc(num) + ': ' +
+        '<button id="tmmove" style="margin:0 4px;padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:#141009;color:var(--gold-l);font-family:inherit;font-weight:800">نقل</button>' +
+        '<button id="tmmerge" style="padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:#141009;color:var(--gold-l);font-family:inherit;font-weight:800">دمج</button>';
+      return;
+    }
+    if (TMODE === 'move') {
+      if (busy) { $('tmapmsg').textContent = 'الترابيزة دي مشغولة، اختار فاضية'; return; }
+      doTmove(TSRC, num); return;
+    }
+    if (TMODE === 'merge') {
+      if (!busy || num === TSRC) return;
+      doTmerge(TSRC, num); return;
+    }
+    if (TMODE === 'pick') { TSRC = num; renderTmap(); }
+  });
+  $('tmapmodal').addEventListener('click', function (e) {
+    if (e.target && e.target.id === 'tmmove') { TMODE = 'move'; renderTmap(); }
+    if (e.target && e.target.id === 'tmmerge') { TMODE = 'merge'; renderTmap(); }
+  });
+  function doTmove(from, to) {
+    post({ action: 'tmove', token: TOKEN, from: from, to: to }).then(function (r) {
+      if (!r || !r.ok) { $('tmapmsg').textContent = (r && r.error === 'busy') ? 'الترابيزة مشغولة' : 'مش قادر أنقل'; return; }
+      TMODE = ''; TSRC = ''; loadTmap(); refresh();
+    }).catch(function () { $('tmapmsg').textContent = 'النت قطع'; });
+  }
+  function doTmerge(from, to) {
+    ask('تدمج ترابيزة ' + from + ' في ' + to + '؟', 'دمج ترابيزتين', function () {
+      post({ action: 'tmerge', token: TOKEN, from: from, to: to }).then(function (r) {
+        if (!r || !r.ok) {
+          var m = { coupon: 'فيه كوبون على واحدة منهم، اعمله مرتجع الأول', free: 'واحدة منهم مالهاش أوردر مفتوح' };
+          $('tmapmsg').textContent = (m[r && r.error] || 'مش قادر أدمج');
+          return;
+        }
+        TMODE = ''; TSRC = ''; loadTmap(); refresh();
+      }).catch(function () { $('tmapmsg').textContent = 'النت قطع'; });
+    });
+  }
+  $('tmapbtn').addEventListener('click', openTmap);
+  $('tmapback').addEventListener('click', closeTmap);
 
   /* ---------- تذكرة المطبخ: أصناف وكميات، بدون أي فلوس ---------- */
   function kitchenHTML(o) {
