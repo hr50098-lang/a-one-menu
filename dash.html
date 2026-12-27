@@ -589,7 +589,7 @@ body.flash{animation:fl 1s steps(2,end) infinite}
       (hdr ? '<div class="sub">' + esc(hdr) + '</div>' : '') +
       '<hr>' +
       '<div class="row"><span class="big">' + esc(typeOf(o)) + '</span><span class="big">' + esc(o.id) + '</span></div>' +
-      '<div class="row"><span>' + esc(o.time) + '</span><span>' + (mode === 'a4' ? 'A4' : '80mm') + '</span></div>' +
+      '<div class="row"><span>' + esc(o.time) + '</span><span></span></div>' +
       '<hr>' + who + '<hr>' + lines + '<hr>' +
       (Number(o.fee) > 0 ? '<div class="row"><span>توصيل' + (o.place ? ' · ' + esc(o.place) : '') + '</span><span>' + Number(o.fee) + ' ج.م</span></div>' : '') +
       '<div class="row tot"><span class="big">الإجمالي</span><span class="big">' + (Number(o.total) || 0) + ' ج.م</span></div>' +
