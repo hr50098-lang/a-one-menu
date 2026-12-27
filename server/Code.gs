@@ -98,6 +98,7 @@ function doPost(e) {
     if (a === 'cadd') return json_(cadd_(d));
     if (a === 'cstop') return json_(cstop_(d));
     if (a === 'ccheck') return json_(ccheck_(d));
+    if (a === 'kticket') return json_(kticket_(d));
     if (a === 'ccdel') return json_(couponDel_(d));
     if (a === 'fixtreas') return json_(fixTreas_(d));
     if (a === 'voucher') return json_(voucher_(d));
@@ -254,7 +255,7 @@ function addOrder_(d) {
       var cs = coupons_();
       cs.getRange(c0.row, 7).setValue((Number(cs.getRange(c0.row, 7).getValue()) || 0) + 1);
     }
-    return { ok: true, id: id, total: total, coupon: cpn, discount: cdisc };
+    return { ok: true, id: id, row: row, total: total, coupon: cpn, discount: cdisc };
   } finally {
     try { lock.releaseLock(); } catch (e) {}
   }
@@ -1415,6 +1416,24 @@ function fixTreas_(d) {
   var v3 = sh.getDataRange().getValues();
   return { ok: true, apply: true, adminId: adminId, selfMoves: selfMoves, before: before,
     after: v3.slice(1).map(function (r) { return [String(r[0]), String(r[1]), String(r[2]), String(r[3])]; }) };
+}
+
+/* ---------- تذكرة المطبخ: fired once per order, and the server is the one that says once ---------- */
+function kticket_(d) {
+  var w = who_(d.token); if (!w) return { ok: false, error: 'auth' };
+  var sh = sh_();
+  var v = sh.getDataRange().getValues();
+  var row = Number(d.row) || 0;
+  if (!row && d.id) {
+    for (var i = 1; i < v.length; i++) if (String(v[i][1]) === String(d.id)) { row = i + 1; break; }
+  }
+  if (!row || row < 2 || row > v.length) return { ok: false, error: 'none' };
+  if (String(sh.getRange(row, 20).getValue() || '')) return { ok: true, first: false };
+  sh.getRange(row, 20).setValue(new Date());
+  var r = v[row - 1];
+  return { ok: true, first: true, order: { id: String(r[1]), type: normType_(r[2]), table: String(r[3] || ''),
+    name: String(r[4] || ''), items: String(r[7] || ''), note: String(r[9] || ''),
+    time: r[0] ? Utilities.formatDate(new Date(r[0]), 'Africa/Cairo', 'HH:mm') : '' } };
 }
 
 /* ---------- الكوبونات: the server decides, the cashier only types the code ---------- */
