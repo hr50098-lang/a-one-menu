@@ -10,6 +10,16 @@ const C = require('./core');
 const A = require('./api');
 
 const UI = path.join(__dirname, 'ui');
+
+/* ---------- سجل: ملف واحد في مكان معروف، أي مشكلة تتبعت منه ---------- */
+const LOG = path.join(app.getPath('userData'), 'aone.log');
+function logLine(s) {
+  try { fs.appendFileSync(LOG, new Date().toISOString() + '  ' + s + '\n'); } catch (e) {}
+}
+process.on('uncaughtException', e => logLine('CRASH ' + (e && e.stack ? e.stack : e)));
+process.on('unhandledRejection', e => logLine('REJECT ' + (e && e.stack ? e.stack : e)));
+logLine('--- start v' + app.getVersion() + ' ---');
+logLine('userData ' + app.getPath('userData'));
 const CFG = path.join(app.getPath('userData'), 'config.json');
 let win = null, port = 0, server = null;
 
@@ -107,6 +117,9 @@ function createWindow(firstRun) {
   });
   Menu.setApplicationMenu(null);
   win.loadURL(firstRun ? 'file://' + path.join(__dirname, 'firstrun.html') : 'http://127.0.0.1:' + port + '/dash.html');
+  logLine('window ' + (firstRun ? 'first-run' : 'till'));
+  win.webContents.on('did-fail-load', (e, code, desc) => logLine('LOAD FAIL ' + code + ' ' + desc));
+  win.webContents.on('render-process-gone', (e, d) => logLine('RENDER GONE ' + JSON.stringify(d)));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -160,8 +173,10 @@ app.whenReady().then(async () => {
     const salt = require('crypto').randomBytes(6).toString('hex');
     D.db.prepare("INSERT INTO users (user, name, role, salt, hash, active, created) VALUES ('admin','المدير','admin',?,?,1,?)").run(salt, C.hash(salt, '123456'), C.now());
   }
+  logLine('db ' + path.join(app.getPath('userData'), 'aone.db'));
   const srv = await startServer(UI);
   port = srv.address().port;
+  logLine('server on ' + port);
   const first = !cfgRead();
   createWindow(first);
   setTimeout(() => { syncOnce().catch(() => {}); }, 5000);
