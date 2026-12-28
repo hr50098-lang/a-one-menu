@@ -1,0 +1,43 @@
+name: testbuild
+permissions:
+  contents: write
+on:
+  push:
+    paths:
+      - '.github/workflows/testbuild2.yml'
+  workflow_dispatch:
+
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: install
+        working-directory: app
+        run: npm install --no-audit --no-fund
+      - name: build installer
+        working-directory: app
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: find the installer
+        id: find
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem app/dist/*.exe | Select-Object -First 1
+          Write-Host "installer: $($f.FullName) $([math]::Round($f.Length/1MB,1)) MB"
+          "path=$($f.FullName)" >> $env:GITHUB_OUTPUT
+      - name: publish as a test build
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-test1
+          name: A-ONE test build 1
+          prerelease: true
+          body: |
+            نسخة تجربة — مش النسخة النهائية.
+            تتحمّل من الجهاز اللي هيتشغّل عليه الكاشير، وبعد التنصيب تفتح من أيقونة A-ONE.
+            لو حصلت أي مشكلة: ابعت الملف aone.log اللي في %APPDATA%\A-ONE
+          files: ${{ steps.find.outputs.path }}
