@@ -46,9 +46,11 @@ async function cloud(action, body) {
   try { return JSON.parse(t); } catch (e) { throw new Error('bad body ' + r.status); }
 }
 
+function isDemo() { const c = cfgRead(); return !!(c && c.mode === 'demo'); }
+
 async function syncOnce() {
   const c = cfgRead();
-  if (!c || !c.sheetUrl) return { ok: true, left: 0 };
+  if (!c || c.mode === 'demo' || !c.sheetUrl) return { ok: true, left: 0 };   // نسخة العرض مالهاش مزامنة خالص
   const res = await require('./sync').syncOnce({ cfg: cfgRead, cloud });
   // the menu comes down from the published file, never edited on this machine alone
   try {
@@ -151,6 +153,7 @@ ipcMain.handle('import', () => importAll());
 ipcMain.handle('sync', async () => { await syncOnce(); return { ok: true }; });
 ipcMain.handle('update', async () => checkUpdate());
 ipcMain.handle('openapp', () => { win.loadURL('http://127.0.0.1:' + port + '/dash.html'); return { ok: true }; });
+ipcMain.handle('demoreset', () => { const r = A.demoReset({}); logLine('demo reset'); return r; });
 
 app.whenReady().then(async () => {
   D.open(path.join(app.getPath('userData'), 'aone.db'));
@@ -159,13 +162,16 @@ app.whenReady().then(async () => {
     D.db.prepare("INSERT INTO users (user, name, role, salt, hash, active, created) VALUES ('admin','المدير','admin',?,?,1,?)").run(salt, C.hash(salt, '123456'), C.now());
   }
   logLine('db ' + path.join(app.getPath('userData'), 'aone.db'));
-  const srv = await startServer(UI);
+  if (isDemo()) { try { A.demoseed({}); logLine('demo menu seeded'); } catch (e) { logLine('demo seed failed ' + e); } }
+  const srv = await startServer(UI, { demo: isDemo() });
   port = srv.address().port;
   logLine('server on ' + port);
   const first = !cfgRead();
   createWindow(first);
-  setTimeout(() => { syncOnce().catch(() => {}); }, 5000);
-  setInterval(() => { syncOnce().catch(() => {}); }, 60000);
+  if (!first && !isDemo()) {
+    setTimeout(() => { syncOnce().catch(() => {}); }, 5000);
+    setInterval(() => { syncOnce().catch(() => {}); }, 60000);
+  }
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
