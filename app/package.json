@@ -1,7 +1,7 @@
 {
   "name": "a-one-till",
   "productName": "A-ONE",
-  "version": "1.0.0-test2",
+  "version": "1.0.0-test3",
   "description": "A-ONE till and admin",
   "main": "main.js",
   "author": "A-ONE",
@@ -30,7 +30,9 @@
       "preload.js",
       "shell.html",
       "firstrun.html",
-      "ui/**/*"
+      "ui/**/*",
+      "demo-menu.json",
+      "sync.js"
     ],
     "win": {
       "target": [
