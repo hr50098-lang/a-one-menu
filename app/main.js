@@ -11,6 +11,9 @@ const A = require('./api');
 
 const UI = path.join(__dirname, 'ui');
 
+// مفتاح نسخة الشيت: prebuild.js بيجيب القيمة الصح من server/Code.gs وقت البناء
+const SHOP_KEY = 'bLzMPakuWOEwiW0pdJLEJGuBUhK6';
+
 /* ---------- سجل: ملف واحد في مكان معروف، أي مشكلة تتبعت منه ---------- */
 const LOG = path.join(app.getPath('userData'), 'aone.log');
 function logLine(s) {
@@ -37,7 +40,7 @@ function cloud(action, body) {
   const c = cfgRead();
   if (!c || !c.sheetUrl) return Promise.reject(new Error('nosheet'));
   const u = new URL(c.sheetUrl);
-  const data = JSON.stringify({ ...body, action, key: c.key || '' });
+  const data = JSON.stringify({ ...body, action, key: c.key || SHOP_KEY });
   return new Promise((resolve, reject) => {
     const req = https.request({ hostname: u.hostname, path: u.pathname + u.search, method: 'POST',
       headers: { 'Content-Type': 'text/plain', 'Content-Length': Buffer.byteLength(data) } }, res => {
@@ -53,30 +56,18 @@ function cloud(action, body) {
 
 async function syncOnce() {
   const c = cfgRead();
-  if (!c || !c.sheetUrl) return;
-  // push what happened on this machine, in order, once each
-  const rows = D.db.prepare('SELECT * FROM outbox WHERE done = 0 ORDER BY id LIMIT 50').all();
-  for (const r of rows) {
-    try {
-      const body = JSON.parse(r.body);
-      await cloud(r.action, body);
-      D.db.prepare('UPDATE outbox SET done = 1 WHERE id = ?').run(r.id);
-      if (r.action === 'order') D.db.prepare("UPDATE orders SET synced = 1 WHERE id = ?").run(body.id || '');
-      if (r.action === 'shiftclose') D.db.prepare('UPDATE closes SET synced = 1 WHERE id = ?').run(body.id || '');
-    } catch (e) {
-      D.db.prepare('UPDATE outbox SET err = ? WHERE id = ?').run(String(e.message || e), r.id);
-      break;                                  // keep the order of what goes up
-    }
-  }
+  if (!c || !c.sheetUrl) return { ok: true, left: 0 };
+  const res = await require('./sync').syncOnce({ cfg: cfgRead, cloud });
   // the menu comes down from the published file, never edited on this machine alone
   try {
     const m = await new Promise((resolve, reject) => {
-      https.get(c.menuUrl || 'https://hr50098-lang.github.io/a-one-menu/menu.json', res => {
-        let o = ''; res.on('data', d => { o += d; }); res.on('end', () => { try { resolve(JSON.parse(o)); } catch (e) { reject(e); } });
+      https.get(c.menuUrl || 'https://hr50098-lang.github.io/a-one-menu/menu.json', res2 => {
+        let o = ''; res2.on('data', d => { o += d; }); res2.on('end', () => { try { resolve(JSON.parse(o)); } catch (e) { reject(e); } });
       }).on('error', reject);
     });
     if (m && m.sections) D.set('MENU_JSON', JSON.stringify(m));
   } catch (e) { /* keep the menu we have */ }
+  return res;
 }
 
 /* ---------- التحديث: من إصدارنا العام، وقت التشغيل بس ---------- */
