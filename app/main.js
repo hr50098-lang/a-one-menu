@@ -36,22 +36,14 @@ function cfgWrite(o) {
 }
 
 /* ---------- الشيت: صندوق وارد ونسخة بره الجهاز ---------- */
-function cloud(action, body) {
+async function cloud(action, body) {
   const c = cfgRead();
-  if (!c || !c.sheetUrl) return Promise.reject(new Error('nosheet'));
-  const u = new URL(c.sheetUrl);
-  const data = JSON.stringify({ ...body, action, key: c.key || SHOP_KEY });
-  return new Promise((resolve, reject) => {
-    const req = https.request({ hostname: u.hostname, path: u.pathname + u.search, method: 'POST',
-      headers: { 'Content-Type': 'text/plain', 'Content-Length': Buffer.byteLength(data) } }, res => {
-      let out = '';
-      res.on('data', d => { out += d; });
-      res.on('end', () => { try { resolve(JSON.parse(out)); } catch (e) { reject(e); } });
-    });
-    req.on('error', reject);
-    req.setTimeout(20000, () => req.destroy(new Error('timeout')));
-    req.write(data); req.end();
-  });
+  if (!c || !c.sheetUrl) throw new Error('nosheet');
+  // fetch بيتبع تحويلات Apps Script لوحده؛ https.request مابيعملهاش ويرجع جسم فاضي
+  const r = await fetch(c.sheetUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ ...body, action, key: c.key || SHOP_KEY }) });
+  const t = await r.text();
+  try { return JSON.parse(t); } catch (e) { throw new Error('bad body ' + r.status); }
 }
 
 async function syncOnce() {
