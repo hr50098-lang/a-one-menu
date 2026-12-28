@@ -91,8 +91,9 @@ A.order = d => {
   const w = C.user(d.token);
   const st = C.shopState();
   if (!st.open) return { ok: false, error: 'closed' };
-  const cid = String(d.cid || '').trim();
-  if (cid) {
+  // كل أوردر له معرّف من الجهاز، وده اللي بيربطه بسطره في الشيت وقت المزامنة
+  const cid = String(d.cid || '').trim() || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
+  if (d.cid) {
     const ex = D.db.prepare('SELECT row, id, total FROM orders WHERE cid = ?').get(cid);
     if (ex) return { ok: true, dup: true, id: ex.id, row: ex.row, total: ex.total };
   }
@@ -129,8 +130,8 @@ A.order = d => {
     String(d.address || ''), C.itemsText(pr.items), total, String(d.note || ''), cashier ? 'استلام' : 'جديد',
     cashier, place, fee, cpn, cdisc, rider, D.get('LOCATION', 'الفرع'));
   const row = r.lastInsertRowid;
-  if (cid) D.db.prepare('UPDATE orders SET cid = ? WHERE row = ?').run(cid, row);
-  C.outbox('order', { ...d, id: nextId });
+  D.db.prepare('UPDATE orders SET cid = ? WHERE row = ?').run(cid, row);
+  C.outbox('order', { ...d, cid, id: nextId });
   const ct = Number(d.clientTotal) || 0;
   return { ok: true, id: nextId, row, total, coupon: cpn, discount: cdisc, mismatch: (ct && Math.abs(ct - total) >= 1) ? ct : 0 };
 };
@@ -167,16 +168,16 @@ A.status = d => {
       if (c) D.db.prepare('UPDATE customers SET points = points + ?, spent = spent + ?, orders = orders + 1, last = ? WHERE phone = ?').run(pts, o.total, new Date().toISOString(), k);
       else D.db.prepare('INSERT INTO customers (phone, name, points, spent, orders, last) VALUES (?,?,?,?,?,?)').run(k, o.name || '', pts, o.total, 1, new Date().toISOString());
     }
-    C.outbox('status', { row: o.row, status: 'سداد', pay });
+    C.outbox('status', { cid: o.cid, row: o.row, status: 'سداد', pay });
     return { ok: true, pay };
   }
   if (C.isCancel(st)) {
     D.db.prepare('UPDATE orders SET status = ?, cancelled_at = ? WHERE row = ?').run(st, new Date().toLocaleString('ar-EG'), o.row);
-    C.outbox('status', { row: o.row, status: st });
+    C.outbox('status', { cid: o.cid, row: o.row, status: st });
     return { ok: true };
   }
   D.db.prepare('UPDATE orders SET status = ? WHERE row = ?').run(st, o.row);
-  C.outbox('status', { row: o.row, status: st });
+  C.outbox('status', { cid: o.cid, row: o.row, status: st });
   return { ok: true };
 };
 
@@ -346,6 +347,38 @@ A.places = () => ({ ok: true, places: D.db.prepare('SELECT * FROM places').all()
 A.padd = d => {
   if (!C.admin(d)) return { ok: false, error: 'auth' };
   D.db.prepare('INSERT INTO places (place, fee) VALUES (?,?) ON CONFLICT(place) DO UPDATE SET fee = excluded.fee').run(String(d.place || ''), Number(d.fee) || 0);
+  return { ok: true };
+};
+
+
+/* ---------- نسخة العرض: كل حاجة محلية، ومفيش مزامنة، وزرار واحد يرجّعها فاضية ---------- */
+A.demoReset = d => {
+  const tx = D.db.transaction(() => {
+    D.db.prepare('DELETE FROM orders').run();
+    D.db.prepare('DELETE FROM shifts').run();
+    D.db.prepare('DELETE FROM closes').run();
+    D.db.prepare('DELETE FROM movements').run();
+    D.db.prepare('DELETE FROM customers').run();
+    D.db.prepare('DELETE FROM coupons').run();
+    D.db.prepare('DELETE FROM outbox').run();
+    D.db.prepare("UPDATE treasuries SET amount = 0").run();
+    D.db.prepare("DELETE FROM settings WHERE k LIKE 'sess:%'").run();
+  });
+  tx();
+  return { ok: true, orders: 0 };
+};
+A.demoseed = d => {
+  const fs = require('fs'), path = require('path');
+  if (!D.get('MENU_JSON', '')) {
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(__dirname, 'demo-menu.json'), 'utf8'));
+      D.set('MENU_JSON', JSON.stringify(m));
+    } catch (e) { return { ok: false, error: 'menu' }; }
+  }
+  if (!D.db.prepare('SELECT place FROM places LIMIT 1').get()) {
+    D.db.prepare("INSERT INTO places (place, fee) VALUES ('قنا', 25)").run();
+    D.db.prepare("INSERT INTO places (place, fee) VALUES ('المعادي', 15)").run();
+  }
   return { ok: true };
 };
 
