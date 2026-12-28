@@ -113,6 +113,7 @@ function doPost(e) {
     if (a === 'custdel') return json_(custDel_(d));
     if (a === 'custadj') return json_(custAdj_(d));
     if (a === 'custrate') return json_(custRate_(d));
+    if (a === 'menucost') return json_(menuCost_(d));
     if (a === 'ccdel') return json_(couponDel_(d));
     if (a === 'fixtreas') return json_(fixTreas_(d));
     if (a === 'voucher') return json_(voucher_(d));
@@ -226,13 +227,22 @@ function menuOpts_() {
   } catch (e) {}
   return {};
 }
+/* اسم الصنف بيتكتب بأكتر من شكل (شرطة أو نقطة بين الاسم والوصف).
+   السيرفر بيوحّد الشكل قبل ما يدوّر، فالصنف بيتقري صح مهما كتبه الجهاز. */
+function itemKey_(s) {
+  return String(s == null ? '' : s).replace(/\s*[—–·]\s*/g, ' — ').replace(/\s+/g, ' ').trim();
+}
+
 function priceItems_(items) {
   var prices = menuPrices_();
   if (!prices) return { ok: false, error: 'menu' };
   var optsMap = menuOpts_();
+  var canon = {};
+  Object.keys(prices).forEach(function (k) { canon[itemKey_(k)] = k; });
   var out = [], sum = 0, bad = [], badOpts = [];
   (items || []).forEach(function (i) {
-    var nm = String(i.name || '');
+    var nmRaw = String(i.name || '');
+    var nm = canon[itemKey_(nmRaw)] || nmRaw;
     var q = Math.floor(Number(i.qty) || 0);
     if (q <= 0) return;
     if (!(nm in prices)) { bad.push(nm); return; }
@@ -266,6 +276,14 @@ function addOrder_(d) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    // أوفلاين: الطلب بييجي بمعرّف من التلاجة (الجهاز). لو اتبعت مرتين، السيرفر بيرجّع نفس الطلب مش نسخة تانية
+    var cid = String(d.cid || '').trim();
+    if (cid) {
+      var vv = sh_().getDataRange().getValues();
+      for (var q = 1; q < vv.length; q++) {
+        if (String(vv[q][21] || '') === cid) return { ok: true, dup: true, id: String(vv[q][1]), row: q + 1, total: Number(vv[q][8]) || 0 };
+      }
+    }
     var st = shopState_();
     if (!st.open) return { ok: false, error: 'closed' };
     var sh = sh_();
@@ -305,12 +323,17 @@ function addOrder_(d) {
     if (cashier) sh.getRange(row, 14).setValue(cashier);
     if (place || fee) { sh.getRange(row, 15).setValue(place); sh.getRange(row, 16).setValue(fee); }
     if (rider) sh.getRange(row, 21).setNumberFormat('@').setValue(rider);
+    if (cid) sh.getRange(row, 22).setNumberFormat('@').setValue(cid);
+    if (!String(sh.getRange(1, 22).getValue() || '')) sh.getRange(1, 22, 1, 2).setValues([['clientId', 'location']]);
+    sh.getRange(row, 23).setNumberFormat('@').setValue(loc_());
     if (cpn) {
       sh.getRange(row, 18, 1, 2).setNumberFormat('@').setValues([[cpn, String(cdisc)]]);
       var cs = coupons_();
       cs.getRange(c0.row, 7).setValue((Number(cs.getRange(c0.row, 7).getValue()) || 0) + 1);
     }
-    return { ok: true, id: id, row: row, total: total, coupon: cpn, discount: cdisc };
+    var ct = Number(d.clientTotal) || 0;
+    return { ok: true, id: id, row: row, total: total, coupon: cpn, discount: cdisc,
+      mismatch: (ct && Math.abs(ct - total) >= 1) ? ct : 0 };
   } finally {
     try { lock.releaseLock(); } catch (e) {}
   }
@@ -385,15 +408,19 @@ function setStatus_(d) {
   var status = normStatus_(d.status);
   if (status !== 'جديد' && status !== 'استلام' && status !== 'سداد' && !isCancel_(status)) return { ok: false, error: 'state' };
   var w = who_(d.token);
-  if (!w) return { ok: false, error: 'auth' };
-  if (w.role !== 'admin' && isCancel_(status)) return { ok: false, error: 'admin' };
+  // البرنامج بيزامن حالة الطلب من الجهاز: نفس السكربت بيكتب بصلاحيته، والمفتاح بيعرّفه.
+  // مفيش أي جلسة جوجل بتتحفظ على جهاز العميل.
+  var viaKey = (!w && d.key === DASH_KEY);
+  if (!w && !viaKey) return { ok: false, error: 'auth' };
+  if (viaKey && isCancel_(status)) return { ok: false, error: 'admin' };   // الإلغاء يفضل بإيد الأدمن في الداشبورد
+  if (w && w.role !== 'admin' && isCancel_(status)) return { ok: false, error: 'admin' };
   if (w && w.role !== 'admin') {
     var cashOf = String(sh.getRange(row, 14).getValue() || '').toLowerCase();
     if (cashOf !== String(w.user).toLowerCase()) return { ok: false, error: 'own' };
   }
   var rowTs = 0;
   try { var tv = sh.getRange(row, 1).getValue(); rowTs = tv instanceof Date ? tv.getTime() : new Date(String(tv)).getTime(); } catch (e) {}
-  if (w.role !== 'admin') {
+  if (w && w.role !== 'admin') {
     var myShift = shiftOf_(w.user);
     var myStart = myShift ? Number(myShift.start) : 0;
     if (!myStart || !rowTs || rowTs < myStart) return { ok: false, error: 'own' };
@@ -782,7 +809,7 @@ function closeShift_(d) {
   var id = 'C' + sh2.getLastRow();
   sh2.appendRow([id, target, new Date(sh.start), new Date(to), s.count, s.total,
     s.byType['صالة'].n, s.byType['صالة'].t, s.byType['تيك أواي'].n, s.byType['تيك أواي'].t,
-    s.byType['دليفري'].n, s.byType['دليفري'].t, s.cancelledCount, s.cancelledTotal, 'pending', new Date(), '', '']);
+    s.byType['دليفري'].n, s.byType['دليفري'].t, s.cancelledCount, s.cancelledTotal, 'pending', new Date(), '', '', loc_()]);
   PropertiesService.getScriptProperties().deleteProperty(shiftKey_(target));
   // the money in that till moves to the admin treasury as part of the close
   try {
@@ -1380,6 +1407,13 @@ function shopState_() {
 
 
 var BRIDGE_KEY = 'bk_bxZEszJdIv2aloNMdMA7CSZKGbdP5Hg-';
+
+/* المكان (الفرع): قيمة واحدة ثابتة على كل طلب وكل قفل شيفت. مفيش كود بيفرّع على إن فيه فرع واحد:
+   لو النسخة بقى لها فرعين يوم من الأيام، دي خانة بتتملى مش جدول بيتعاد بناؤه. */
+function loc_() {
+  var v = PropertiesService.getScriptProperties().getProperty('LOCATION');
+  return v ? String(v) : 'الفرع';
+}
 /* ---------- الترحيل: the day, per cashier, and what actually moved ---------- */
 function settle_(d) {
   var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
@@ -1595,6 +1629,20 @@ function custAdj_(d) {
   var np = Math.max(0, rec.points + pts);
   custs_().getRange(rec.row, 3).setValue(np);
   return { ok: true, points: np };
+}
+/* تكلفة الصنف لهندسة المنيو: بتتحفظ على السيرفر، والهامش بيتحسب منها */
+function menuCost_(d) {
+  if (!requireAdmin_(d)) return { ok: false, error: 'auth' };
+  var name = String(d.name || '').trim();
+  if (!name) return { ok: false, error: 'name' };
+  var p = PropertiesService.getScriptProperties();
+  var costs = {};
+  try { var s0 = p.getProperty('MENU_COSTS'); if (s0) costs = JSON.parse(s0); } catch (e) {}
+  var c = Number(d.cost) || 0;
+  if (c < 0) return { ok: false, error: 'cost' };
+  if (c === 0) delete costs[name]; else costs[name] = c;
+  p.setProperty('MENU_COSTS', JSON.stringify(costs));
+  return { ok: true, name: name, cost: c };
 }
 function custRate_(d) {
   var w = requireAdmin_(d); if (!w) return { ok: false, error: 'auth' };
@@ -1981,6 +2029,16 @@ function report_(d) {
   });
   items.sort(function (a, b) { return b.value - a.value; });
   var byQty = items.slice().sort(function (a, b) { return b.qty - a.qty; });
+  // هندسة المنيو: نصيب الصنف من الإيراد، وعلامة سريع/بطيء بالنسبة لمتوسط الفترة نفسها
+  var totalQty = 0, totalItemVal = 0, anyCost = false;
+  items.forEach(function (x) { totalQty += x.qty; totalItemVal += x.value; });
+  var avgQty = items.length ? totalQty / items.length : 0;
+  items.forEach(function (x) {
+    x.share = totalItemVal ? Math.round((x.value / totalItemVal) * 1000) / 10 : 0;
+    x.flag = x.qty >= avgQty * 0.7 ? 'سريع' : 'بطيء';
+    if (x.cost) { anyCost = true; x.marginPct = x.price ? Math.round(((x.price - x.cost) / x.price) * 100) : 0; }
+  });
+  var slowN = 0; items.forEach(function (x) { if (x.flag === 'بطيء') slowN++; });
 
   var cashiers = Object.keys(byCashier).map(function (k) { return byCashier[k]; })
     .sort(function (a, b) { return b.t - a.t; });
@@ -1996,7 +2054,8 @@ function report_(d) {
     cashiers: cashiers, items: items, itemsByQty: byQty, hourly: hourly,
     cancelled: canc.map(function (o) { return { id: o.id, time: o.time, type: normType_(o.type), total: Number(o.total) || 0, cashier: o.cashier || '', who: (o.name || '') }; }),
     returns: rets,
-    coupons: Object.keys(byCoupon).map(function (k) { return byCoupon[k]; }) };
+    coupons: Object.keys(byCoupon).map(function (k) { return byCoupon[k]; }),
+    menu: { totalQty: totalQty, avgQty: Math.round(avgQty * 10) / 10, anyCost: anyCost, slow: slowN, count: items.length } };
 }
 
 function bridgeOk_(d) { return String(d.bk || '') === BRIDGE_KEY; }
