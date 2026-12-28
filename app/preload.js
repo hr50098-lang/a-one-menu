@@ -10,4 +10,5 @@ contextBridge.exposeInMainWorld('AONE', {
   syncNow: () => ipcRenderer.invoke('sync'),
   checkUpdate: () => ipcRenderer.invoke('update'),
   openApp: () => ipcRenderer.invoke('openapp'),
+  demoReset: () => ipcRenderer.invoke('demoreset'),
 });
