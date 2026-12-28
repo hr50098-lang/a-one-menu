@@ -91,6 +91,8 @@ function checkUpdate() {
           const j = JSON.parse(o);
           const tag = String(j.tag_name || '').replace(/^v/, '');
           const cur = app.getVersion();
+          // نسخة تجربة ما تنزّلش تحديث من نسخة عادية: علامة الشرطة معناها مش نسخة إصدار
+          if (String(cur).indexOf('-') >= 0) return resolve({ ok: true, upToDate: true, version: cur, test: true });
           if (!tag || tag === cur) return resolve({ ok: true, upToDate: true, version: cur });
           const asset = (j.assets || []).find(a => /\.exe$/i.test(a.name));
           if (!asset) return resolve({ ok: true, upToDate: true, version: cur });
