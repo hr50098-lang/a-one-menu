@@ -1,0 +1,114 @@
+{
+ "v": 1,
+ "name": "A-ONE Restaurant & Cafe",
+ "tag": "منيو صيامي",
+ "sub": "مطعم وكافيه",
+ "phone": "01023030305",
+ "address": "شارع 30 مارس، بجوار المحكمة، نجع حمادي، قنا",
+ "hours": "",
+ "orderPhone": "01552942000",
+ "receiptHeader": "",
+ "logo": "photos/logo.webp",
+ "hero": "photos/hero.jpg",
+ "sections": [
+  {
+   "id": "pizza",
+   "title": "قسم البيتزا الصيامي",
+   "photo": "photos/hdr_pizza.jpg",
+   "items": [
+    {
+     "name": "بيتزا صيامي",
+     "desc": "ريد صوص خضار شرمب",
+     "price": "230",
+     "photo": "photos/shrimp.jpg"
+    },
+    {
+     "name": "بيتزا صيامي",
+     "desc": "ريد صوص خضار تونه",
+     "price": 190,
+     "photo": ""
+    },
+    {
+     "name": "بيتزا صيامي",
+     "desc": "ريد صوص خضار مشروم",
+     "price": 170,
+     "photo": "photos/mushroom.jpg"
+    },
+    {
+     "name": "بيتزا صيامي",
+     "desc": "ريد صوص خضار كفته",
+     "price": 100,
+     "photo": "photos/beef.jpg"
+    },
+    {
+     "name": "بيتزا صيامي",
+     "desc": "ريد صوص خضار بانيه",
+     "price": 130,
+     "photo": ""
+    },
+    {
+     "name": "بيتزا صيامي",
+     "desc": "ريد صوص خضار سوسيس",
+     "price": 180,
+     "photo": "photos/sausage.jpg"
+    }
+   ]
+  },
+  {
+   "id": "burger",
+   "title": "قسم البرجر",
+   "photo": "photos/hdr_burger.jpg",
+   "items": [
+    {
+     "name": "برجر كلاسك خضار صوص صيامي",
+     "desc": "",
+     "price": 90,
+     "photo": "photos/burger_veg.jpg"
+    },
+    {
+     "name": "برجر ميكس لحوم صيامي",
+     "desc": "",
+     "price": 135,
+     "photo": "photos/burger_mix.jpg"
+    },
+    {
+     "name": "برجر استربس خضار صوص",
+     "desc": "",
+     "price": 110,
+     "photo": "photos/burger_chick.jpg"
+    },
+    {
+     "name": "ميكس صيامي AonE",
+     "desc": "",
+     "price": 180,
+     "photo": "photos/burger_beef.jpg"
+    }
+   ]
+  },
+  {
+   "id": "pasta",
+   "title": "باستا صيامي",
+   "photo": "photos/hdr_pasta.jpg",
+   "items": [
+    {
+     "name": "ريد صوص بنا كفته",
+     "desc": "",
+     "price": 120,
+     "photo": "photos/pasta_meat.jpg"
+    },
+    {
+     "name": "ريد صوص بنا سوسيس",
+     "desc": "",
+     "price": 140,
+     "photo": ""
+    },
+    {
+     "name": "ريد صوص بنا اريتا",
+     "desc": "",
+     "price": 100,
+     "photo": "photos/pasta_red.jpg"
+    }
+   ]
+  }
+ ]
+}
