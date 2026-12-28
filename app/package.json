@@ -1,7 +1,7 @@
 {
   "name": "a-one-till",
   "productName": "A-ONE",
-  "version": "1.1.0",
+  "version": "1.0.0-test1",
   "description": "A-ONE till and admin",
   "main": "main.js",
   "author": "A-ONE",
